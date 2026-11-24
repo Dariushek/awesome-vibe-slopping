@@ -1440,9 +1440,11 @@ class AfterEditTest(ProjectCase):
     def configure(self, *commands):
         (self.project / ".agents/after-edit.json").write_text(json.dumps(list(commands)))
 
-    def edit(self, path=None, tool="Edit", tool_input=None, env=None):
+    def edit(self, path=None, tool="Edit", tool_input=None, env=None, agent=None):
         tool_input = tool_input or {"file_path": str(path or self.file)}
         call = {"tool_name": tool, "tool_input": tool_input, "cwd": str(self.project)}
+        if agent:
+            call["agent_id"] = agent
         result = subprocess.run(
             [sys.executable, str(AFTER_EDIT)], input=json.dumps(call), capture_output=True, text=True,
             env={**os.environ, "CLAUDE_PROJECT_DIR": "", "DEVIN_PROJECT_DIR": "", **(env or {})},
@@ -1485,8 +1487,10 @@ class AfterEditTest(ProjectCase):
 
         self.assertIn("unknown keys finsh", self.edit())
 
-    def finish(self, env=None):
-        call = {"hook_event_name": "Stop", "cwd": str(self.project)}
+    def finish(self, env=None, agent=None):
+        call = {"hook_event_name": "SubagentStop" if agent else "Stop", "cwd": str(self.project)}
+        if agent:
+            call["agent_id"] = agent
         result = subprocess.run(
             [sys.executable, str(AFTER_EDIT), "finish"], input=json.dumps(call), capture_output=True, text=True,
             env={**os.environ, "CLAUDE_PROJECT_DIR": "", "DEVIN_PROJECT_DIR": "", **(env or {})},
@@ -1550,6 +1554,81 @@ class AfterEditTest(ProjectCase):
         self.finish()
 
         self.assertEqual(self.log(), [])
+
+    def commit(self, root=None):
+        git(root or self.project, "add", "-A")
+        git(root or self.project, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c")
+
+    def worktree(self):
+        (self.project / ".git/info/exclude").write_text("log.txt\n.worktrees/\n")
+        self.commit()
+        git(self.project, "worktree", "add", "-q", "-b", "task", ".worktrees/t1")
+        return self.project / ".worktrees/t1"
+
+    def test_edit_in_a_worktree_runs_there_on_the_path_inside_it(self):
+        self.configure(self.LOG + "{changed:*.cs}")
+        tree = self.worktree()
+
+        self.edit(tree / "src/a.cs")
+
+        self.assertEqual((tree / "log.txt").read_text().split(), ["src/a.cs"])
+        self.assertFalse((self.project / "log.txt").exists())
+
+    def test_cwd_wins_over_the_project_dir(self):
+        self.configure(self.LOG + "{changed:*.cs}")
+        tree = self.worktree()
+        call = {"tool_name": "Edit", "tool_input": {"file_path": "src/a.cs"}, "cwd": str(tree)}
+
+        subprocess.run([sys.executable, str(AFTER_EDIT)], input=json.dumps(call), text=True, check=True,
+                       env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.project)})
+
+        self.assertEqual((tree / "log.txt").read_text().split(), ["src/a.cs"])
+
+    def test_finish_covers_files_edited_and_committed_during_the_turn(self):
+        (self.project / ".agents/after-edit.json").write_text(json.dumps({"finish": [self.LOG + "{changed:*.cs}"]}))
+        (self.project / ".git/info/exclude").write_text("log.txt\n")
+        self.commit()
+        self.file.write_text("edited")
+        self.edit()
+        self.commit()
+
+        self.finish()
+        self.finish()
+
+        self.assertEqual(self.log(), ["src/a.cs"])
+
+    def test_subagent_edits_in_a_worktree_run_when_the_subagent_stops(self):
+        (self.project / ".agents/after-edit.json").write_text(json.dumps({"finish": [self.LOG + "{changed:*.cs}"]}))
+        tree = self.worktree()
+        (tree / "src/a.cs").write_text("edited")
+        self.edit(tree / "src/a.cs", agent="sub1")
+        self.commit(tree)
+
+        self.finish()
+        self.assertFalse((tree / "log.txt").exists())
+        self.finish(agent="sub1")
+
+        self.assertEqual((tree / "log.txt").read_text().split(), ["src/a.cs"])
+
+    def test_finish_that_changes_a_committed_file_sends_the_agent_back_to_commit(self):
+        (self.project / ".agents/after-edit.json").write_text(json.dumps({
+            "finish": ["{python} -c \"import sys; open(sys.argv[1], 'a').write('!')\" {changed:*.cs}"],
+        }))
+        self.commit()
+        self.edit()
+
+        result = json.loads(self.finish())
+
+        self.assertEqual(result["decision"], "block")
+        self.assertIn("commit them", result["reason"])
+        self.assertIn("src/a.cs", result["reason"])
+
+    def test_claude_target_registers_finish_for_subagents(self):
+        run("sync", str(self.project), "after-edit", "--targets", "claude")
+
+        hooks = json.loads((self.project / ".claude/settings.json").read_text())["hooks"]
+
+        self.assertIn("finish", hooks["SubagentStop"][0]["hooks"][0]["command"])
 
     def test_devin_patch_runs_the_command_on_every_file_it_names(self):
         (self.project / "src/b.cs").write_text("y")

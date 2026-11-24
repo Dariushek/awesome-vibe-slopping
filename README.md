@@ -173,8 +173,8 @@ The `after-edit` bundle runs the project's commands, such as formatters, on file
 }
 ```
 
-- `edit` runs after each edit, on that file. Keep it fast, since the agent waits every time. A failing command never blocks; its output goes back to the agent. A plain list is the `edit` list.
-- `finish` runs in order when the agent ends its turn, on every file changed since `HEAD`. It does not run again until the tree changes. A failing command sends the agent back once with its output.
+- `edit` runs after each edit, on that file, in the repository or worktree holding it. Keep it fast, since the agent waits every time. A failing command never blocks; its output goes back to the agent. A plain list is the `edit` list.
+- `finish` runs in order when the agent or a subagent ends its turn, on every file it edited that turn, committed or not, and for the main agent on every file changed since `HEAD`. Each worktree runs with its own `.agents/after-edit.json` when it has one. It does not run again until the tree changes. A failing command sends the agent back once with its output, and so does a change to a committed file, so the agent commits it.
 - Placeholders are those of the validation gate. `{changed:*.cs:;}` joins the files into one argument with `;`, for tools such as `jb` that take a list in one option.
 - Commands that only fix belong here, their checks in `commit`, such as `dotnet format style --verify-no-changes`.
 - A `finish` command must work on code that does not build yet, such as `jb cleanupcode --no-build`. Otherwise it fails whenever the agent leaves a compile error.

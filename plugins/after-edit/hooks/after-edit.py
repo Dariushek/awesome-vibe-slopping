@@ -9,8 +9,10 @@ Commands come from .agents/after-edit.json:
     {"edit": ["..."], "finish": ["..."]}
 
 A plain list is the `edit` list. `edit` runs after each file edit, on that
-file. `finish` runs in order when the agent finishes its turn, on every file
-changed since HEAD, and not again until the tree changes.
+file, in the repository or worktree that holds it. `finish` runs in order when
+the agent or a subagent finishes its turn, on every file it edited during the
+turn, committed or not, and on the main agent's uncommitted files. It does not
+run again until the tree changes or the agent edits again.
 
 `{changed}` becomes the files, `{changed:*.cs,*.ts}` those matching a pattern,
 and a command whose placeholder matches nothing is skipped. A second colon joins
@@ -18,7 +20,8 @@ the files into one argument: `--include={changed:*.cs:;}` gives `--include=a.cs;
 `{python}` is this interpreter.
 
 A failing `edit` command never blocks: its output goes back to the agent as
-context. A failing `finish` command sends the agent back to fix it, once per tree.
+context. A failing `finish` command sends the agent back to fix it, once per tree,
+and so does one that changes a committed file, so the agent commits the change.
 """
 
 import fnmatch
@@ -45,6 +48,9 @@ PYTHON = "{python}"
 TIMEOUT = {EDIT: 60, FINISH: 600}
 OUTPUT_LIMIT = 2000
 STAMP_FILE = "harness-after-edit.json"
+# Files each agent edited this turn, one `root<TAB>path` line, in the shared git directory.
+EDITED_DIR = "harness-after-edit"
+MAIN_AGENT = "main"
 
 
 def quote(names, windows=os.name == "nt"):
@@ -79,10 +85,15 @@ def git(root, *args, env=None):
     return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, env=env)
 
 
-def project_root(call):
-    start = next((os.environ[v] for v in PROJECT_DIRS if os.environ.get(v)), None) or call.get("cwd") or os.getcwd()
+def toplevel(start):
     result = git(start, "rev-parse", "--show-toplevel")
-    return Path(result.stdout.strip() if result.returncode == 0 else start).resolve()
+    return Path(result.stdout.strip()).resolve() if result.returncode == 0 else None
+
+
+def project_root(call):
+    """The agent's working tree. Its cwd wins, since it moves into worktrees and the project dir does not."""
+    start = call.get("cwd") or next((os.environ[v] for v in PROJECT_DIRS if os.environ.get(v)), None) or os.getcwd()
+    return toplevel(start) or Path(start).resolve()
 
 
 def load_config(root):
@@ -139,8 +150,53 @@ def inside(root, names):
 
 
 def edited_files(call, root):
+    """Edited files by the repository or worktree holding them, relative to it."""
     tool_input = call.get("tool_input")
-    return inside(root, named_files(tool_input if isinstance(tool_input, dict) else {}))
+    by_root = {}
+    for name in named_files(tool_input if isinstance(tool_input, dict) else {}):
+        path = (root / name).resolve()
+        owner = (toplevel(path.parent) if path.parent.is_dir() else None) or root
+        for relative in inside(owner, [str(path)]):
+            files = by_root.setdefault(owner, [])
+            if relative not in files:
+                files.append(relative)
+
+    return by_root
+
+
+def agent_id(call):
+    return re.sub(r"[^\w.-]", "_", str(call.get("agent_id") or "")) or MAIN_AGENT
+
+
+def edited_log(root, agent):
+    common = git(root, "rev-parse", "--git-common-dir").stdout.strip()
+    return (root / common / EDITED_DIR / f"{agent}.txt") if common else None
+
+
+def record_edits(root, agent, files):
+    log = edited_log(root, agent)
+    if not log:
+        return
+
+    log.parent.mkdir(exist_ok=True)
+    with log.open("a", encoding="utf-8") as out:
+        out.writelines(f"{root}\t{name}\n" for name in files)
+
+
+def take_edits(root, agent):
+    """Files the agent edited since its last finish, by root, and forget them."""
+    log = edited_log(root, agent)
+    if not log or not log.is_file():
+        return {}
+
+    by_root = {}
+    for line in log.read_text(encoding="utf-8").splitlines():
+        owner, _, name = line.partition("\t")
+        if name:
+            by_root.setdefault(Path(owner), set()).add(name)
+
+    log.unlink()
+    return by_root
 
 
 def file_list(root, *args):
@@ -207,10 +263,25 @@ def run_all(root, commands, files, stage):
     return problems
 
 
+def config_for(root, fallback):
+    """The worktree's own config, else the agent's. Invalid config raises SystemExit."""
+    return load_config(root) if (root / CONFIG).is_file() else fallback
+
+
 def after_edit(call, root, config):
     problems = []
-    for path in edited_files(call, root):
-        problems += run_all(root, config.get(EDIT, []), [path], EDIT)
+    for owner, files in edited_files(call, root).items():
+        try:
+            commands = config_for(owner, config)
+        except SystemExit as error:
+            problems.append(str(error))
+            continue
+
+        for path in files:
+            problems += run_all(owner, commands.get(EDIT, []), [path], EDIT)
+
+        if commands.get(FINISH):
+            record_edits(owner, agent_id(call), files)
 
     if problems:
         print(json.dumps({"hookSpecificOutput": {
@@ -219,21 +290,46 @@ def after_edit(call, root, config):
         }}))
 
 
-def finish(root, config):
-    """Run once per tree, so an unchanged tree never sends the agent back again."""
-    commands = config.get(FINISH, [])
+def finish_root(root, commands, edited):
+    """Problems of one tree. Runs once per tree, unless the agent edited files in it since."""
     stamp = stamp_path(root)
     if not commands or not stamp:
-        return
+        return []
 
     tree = tree_hash(root)
     last = stamp.read_text(encoding="utf-8") if stamp.is_file() else ""
-    files = changed_files(root)
-    if tree is None or tree == last or not files:
-        return
+    uncommitted = changed_files(root)
+    files = sorted(set(uncommitted) | set(inside(root, edited)))
+    if tree is None or not files or (tree == last and not edited):
+        return []
 
     problems = run_all(root, commands, files, FINISH)
+    modified = file_list(root, "diff", "--name-only", "--diff-filter=d", "HEAD") or []
+    touched = sorted(set(modified) - set(uncommitted))
+    if touched:
+        problems.append(f"after-edit changed committed files in {root}, commit them:\n" + "\n".join(touched))
+
     stamp.write_text(tree_hash(root) or "", encoding="utf-8")
+    return problems
+
+
+def finish(call, root, config):
+    """The agent's edited trees, and for the main agent its own tree too."""
+    agent = agent_id(call)
+    edited = take_edits(root, agent)
+    if agent == MAIN_AGENT:
+        edited.setdefault(root, set())
+
+    problems = []
+    for owner, files in edited.items():
+        if not owner.is_dir():
+            continue
+
+        try:
+            problems += finish_root(owner, config_for(owner, config).get(FINISH, []), sorted(files))
+        except SystemExit as error:
+            problems.append(str(error))
+
     if problems:
         print(json.dumps({"decision": "block", "reason": "\n\n".join(problems)}))
 
@@ -257,7 +353,7 @@ def main(argv):
         return 0
 
     if stage == FINISH:
-        finish(root, config)
+        finish(call, root, config)
     else:
         after_edit(call, root, config)
 

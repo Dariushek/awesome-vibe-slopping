@@ -1,7 +1,7 @@
 {
   "name": "after-edit",
-  "version": "0.3.0",
-  "description": "Run the project's fixes, such as formatters, after each agent edit and when the agent finishes.",
+  "version": "0.4.0",
+  "description": "Run the project's fixes, such as formatters, after each agent edit and when the agent or a subagent finishes.",
   "author": {
     "name": "Dariushek"
   }

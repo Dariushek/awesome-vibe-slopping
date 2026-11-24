@@ -70,7 +70,7 @@
     {
       "name": "after-edit",
       "source": "./plugins/after-edit",
-      "description": "Run the project's fixes, such as formatters, after each agent edit and when the agent finishes."
+      "description": "Run the project's fixes, such as formatters, after each agent edit and when the agent or a subagent finishes."
     },
     {
       "name": "docs",
