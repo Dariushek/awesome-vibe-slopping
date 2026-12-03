@@ -9,3 +9,5 @@
 - Never `lock` around an `await`. Use `SemaphoreSlim` for async mutual exclusion.
 - Shared state: immutable data or `Concurrent*` collections first, `Interlocked` for counters, `lock` last.
 - Change `ThreadPool.SetMinThreads` only after measuring starvation.
+- Libraries use `ConfigureAwait(false)` on every await, `await using` and `await foreach` included, enforced with CA2007. App code does not.
+- UI code never uses `ConfigureAwait(false)` before touching the UI.
