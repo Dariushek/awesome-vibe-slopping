@@ -9,3 +9,5 @@
 - Structs implement `IEquatable<T>` and override `GetHashCode`, or are a `record struct`. Never a struct without them as a dictionary or set key.
 - Generic parameters with constraints, such as `where T : IEquatable<T>`, over interface or `object` parameters for value types.
 - No non-generic collections from `System.Collections`.
+- Structs that are sorted or used as keys in sorted collections implement `IComparable<T>`.
+- Generic code compares with `EqualityComparer<T>.Default.Equals(a, b)`, never `a.Equals(b)`.
