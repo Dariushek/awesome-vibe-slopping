@@ -16,12 +16,12 @@ If the project has `.agents/overrides/rs-change.md`, read it first. Where it con
 
    Each item gets a verification method from rs-spec: `test` by default, `command`, `agent check` or `manual` with a reason.
 
-   Wait for the user's OK.
-3. **Implement.** `test` items become failing tests first, then the code that makes them pass. For a technical change, the tests are green before and after.
-4. **Verify.** Every item by its method. A UI change always gets an agent check with the playwright skill. Ask the user to confirm `manual` items.
-5. **Record.** Write `docs/changes/YYYY-MM-DD-<slug>.md` from the template below.
-6. **Commit.** Run rs-check-and-commit. The record goes in the same commit.
-7. **Review.** Run rs-review.
+3. **Plan.** In chat, split the work into tasks, each with ID, Goal, Files, Model and the tasks it depends on. Choose `Model` by rs-plan's rules. Most changes are one task. Show the contract and the plan together and wait for the user's OK.
+4. **Implement.** Run the tasks in dependency order, each on a subagent on its model, mapped as in rs-run-plan's Dispatch step. Give it the contract, the task and what earlier tasks changed. Tell it to change only the task's files, to write `test` items as failing tests first, then the code that makes them pass, and not to commit. A task that reports blocked or leaves failing tests runs again on the next model up with the reason, until `high`. When a `high` run fails, stop and report why. Without subagents, do the tasks yourself. For a technical change, the tests are green before and after.
+5. **Verify.** Every item by its method. A UI change always gets an agent check with the playwright skill. Ask the user to confirm `manual` items.
+6. **Record.** Write `docs/changes/YYYY-MM-DD-<slug>.md` from the template below.
+7. **Commit.** Run rs-check-and-commit. The record goes in the same commit.
+8. **Review.** Run rs-review.
 
 ## Change record template
 
@@ -45,7 +45,7 @@ The scenarios or the "stays the same" list agreed in chat, each with its test na
 
 ## Done
 
-What changed and why this way.
+What changed and why this way. Each task with the model that finished it.
 
 ## Verification
 
