@@ -11,3 +11,6 @@
 - Change `ThreadPool.SetMinThreads` only after measuring starvation.
 - Libraries use `ConfigureAwait(false)` on every await, `await using` and `await foreach` included, enforced with CA2007. App code does not.
 - UI code never uses `ConfigureAwait(false)` before touching the UI.
+- Run independent I/O calls concurrently with `Task.WhenAll` when latency matters. Bound it when the number of calls depends on input.
+- CPU parallelism, such as `Parallel.For` or PLINQ, only for large CPU-bound work outside request handling, after a measurement. Requests already use all cores.
+- Never run in parallel what shares a `DbContext`, a connection or mutable state.
