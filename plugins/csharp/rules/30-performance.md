@@ -5,3 +5,4 @@
 - `readonly struct` or `ref struct` for small, short-lived values that would otherwise allocate.
 - `ValueTask` when a method usually completes synchronously, `Task` otherwise. Never await a `ValueTask` twice or store it.
 - No `async` state machine for a method that only returns another task, unless it has a `using` or `try` around the call.
+- Keep the runtime's GC defaults. Change GC settings only after a measurement, in the csproj or runtimeconfig, never in app.config.
