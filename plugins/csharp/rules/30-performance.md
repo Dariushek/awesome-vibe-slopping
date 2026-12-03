@@ -11,3 +11,6 @@
 - No non-generic collections from `System.Collections`.
 - Structs that are sorted or used as keys in sorted collections implement `IComparable<T>`.
 - Generic code compares with `EqualityComparer<T>.Default.Equals(a, b)`, never `a.Equals(b)`.
+- Initialize a generic struct with `default`, not `new T()`, unless its constructor must run. `new T()` compiles to `Activator.CreateInstance<T>()`.
+- Generic code that creates instances takes a factory or a `static abstract` interface member, not a `new()` constraint.
+- Hot paths return a collection or a struct enumerator, not an iterator block. Each `yield` method call allocates.
