@@ -18,6 +18,8 @@
 ### Queries
 
 - Project with `Select` to the shape you need. Never load entities to read a few columns.
+- Project to the DTO inside the query. Never map after `ToList()`: the whole entity is already loaded.
+- Lazy loading stays off. Load related data explicitly.
 - Read-only entity queries use `AsNoTracking()`, or `AsNoTrackingWithIdentityResolution()` when includes repeat entities. Read-only contexts set `QueryTrackingBehavior.NoTracking` as default. Never for entities that will be updated.
 - Filter, sort and page in the database. Never `ToList()`, `AsEnumerable()` or client evaluation before `Where`, `OrderBy`, `Skip` or `Take`.
 - No N+1 queries: never query inside a loop over results. Load related data with `Include` or a projection.
