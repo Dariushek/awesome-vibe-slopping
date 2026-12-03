@@ -17,11 +17,14 @@
 
 ### Queries
 
-- Read-only queries use `AsNoTracking()`, or project with `Select` to the shape you need. Never load entities to read a few columns.
+- Project with `Select` to the shape you need. Never load entities to read a few columns.
+- Read-only entity queries use `AsNoTracking()`, or `AsNoTrackingWithIdentityResolution()` when includes repeat entities. Read-only contexts set `QueryTrackingBehavior.NoTracking` as default. Never for entities that will be updated.
 - Filter, sort and page in the database. Never `ToList()`, `AsEnumerable()` or client evaluation before `Where`, `OrderBy`, `Skip` or `Take`.
 - No N+1 queries: never query inside a loop over results. Load related data with `Include` or a projection.
 - `AsSplitQuery()` when several collection `Include`s multiply rows.
-- Paging uses a stable `OrderBy`. Keyset paging for large or deep result sets.
+- Every query that returns a list is paged or limited. The server enforces a maximum page size.
+- Keyset paging by default. Offset paging with `Skip` only when users jump to page numbers.
+- Paging uses a stable `OrderBy`.
 - `Any()` over `Count() > 0`. `FirstOrDefault` or `SingleOrDefault` over fetching a list.
 - Bulk changes with `ExecuteUpdate` and `ExecuteDelete`, never load, change and save row by row.
 - One `SaveChanges` per unit of work, never one per entity in a loop.
