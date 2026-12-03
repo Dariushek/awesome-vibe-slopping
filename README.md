@@ -29,6 +29,7 @@ bin/harness                       sync and validation
 | `git`           | `commit-message` skill. Meant for global use          |
 | `git-hooks`     | `commit-msg` hook enforcing it. Needs `git`           |
 | `csharp`        | C# language rules                                     |
+| `sql`           | Connections, queries and paging for SQL databases, any stack |
 | `dotnet`        | Solution items for docs, pipelines and config, `solution-items` check |
 | `browser`       | `playwright` skill                                    |
 | `architecture`  | ARCHITECTURE.md, ADRs, architecture tests             |

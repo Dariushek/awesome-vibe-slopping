@@ -1,11 +1,11 @@
 ## C# data access
 
+The .NET side of the SQL rules.
+
 ### Connections
 
-- ADO.NET providers pool connections. Open late, close early: one connection per operation, with `await using`.
-- Never keep a connection in a field or a singleton, never share one across threads.
-- One connection string per database, built once. Each distinct string gets its own pool.
-- Never disable pooling. "Max pool size reached" means a leaked connection: fix the leak, do not raise `Max Pool Size`.
+- Get connections with `await using`, one per operation.
+- One connection string per database, built once. ADO.NET keeps a pool per distinct string.
 - Npgsql: register one `NpgsqlDataSource` as a singleton and get connections from it.
 
 ### DbContext
@@ -17,19 +17,13 @@
 
 ### Queries
 
-- Project with `Select` to the shape you need. Never load entities to read a few columns.
-- Project to the DTO inside the query. Never map after `ToList()`: the whole entity is already loaded.
-- Lazy loading stays off. Load related data explicitly.
+- Project to the DTO with `Select` inside the query. Never map after `ToList()`: the whole entity is already loaded.
 - Read-only entity queries use `AsNoTracking()`, or `AsNoTrackingWithIdentityResolution()` when includes repeat entities. Read-only contexts set `QueryTrackingBehavior.NoTracking` as default. Never for entities that will be updated.
-- Filter, sort and page in the database. Never `ToList()`, `AsEnumerable()` or client evaluation before `Where`, `OrderBy`, `Skip` or `Take`.
-- No N+1 queries: never query inside a loop over results. Load related data with `Include` or a projection.
-- `AsSplitQuery()` when several collection `Include`s multiply rows.
-- Every query that returns a list is paged or limited. The server enforces a maximum page size.
-- Keyset paging by default. Offset paging with `Skip` only when users jump to page numbers.
-- Paging uses a stable `OrderBy`.
+- Never `ToList()`, `AsEnumerable()` or client evaluation before `Where`, `OrderBy`, `Skip` or `Take`.
+- Load related data with `Include` or a projection. Never `UseLazyLoadingProxies`. `AsSplitQuery()` when several collection `Include`s multiply rows.
 - `Any()` over `Count() > 0`. `FirstOrDefault` or `SingleOrDefault` over fetching a list.
 - Bulk changes with `ExecuteUpdate` and `ExecuteDelete`, never load, change and save row by row.
 - One `SaveChanges` per unit of work, never one per entity in a loop.
 - Compiled queries with `EF.CompileAsyncQuery` only for measured hot paths.
-- Raw SQL only through `FromSql` or parameters, never string concatenation.
-- Check the generated SQL of new queries: `ToQueryString()` or logging. Index what they filter and sort on.
+- Raw SQL through `FromSql` or parameters. Never `FromSqlRaw` or `ExecuteSqlRaw` with concatenated values.
+- Check the generated SQL of new queries with `ToQueryString()` or logging.

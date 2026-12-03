@@ -1,0 +1,8 @@
+{
+  "name": "sql",
+  "version": "0.1.0",
+  "description": "SQL database rules: connections, queries and paging. Any stack.",
+  "author": {
+    "name": "Dariushek"
+  }
+}
