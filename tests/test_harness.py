@@ -1151,7 +1151,7 @@ PLAN = """# Plan: Place order
 - Scenarios: S1
 - Requirements: N1
 - Checks: C1
-- Model: default
+- Model: high
 
 ## T2. Print the invoice
 

@@ -32,7 +32,7 @@ Runs one plan. When the user asks for all plans, follow `## All plans`, which ru
    git worktree add -b "$branch-$id" ".worktrees/$id" "$base"
    ```
 
-   Start the rs-task-implementer agent, or any subagent, in that worktree, on the task's model: `small` is the smallest model you can start subagents on, `default` is your own. Give it the worktree path, the spec path, the plan path and the task ID. Tell it to run rs-implement-task, to leave PLAN.md alone and to report done or blocked with the reason. Install dependencies in the worktree first if the project needs them.
+   Start the rs-task-implementer agent, or any subagent, in that worktree, on the task's model: `small` is the smallest model you can start subagents on, `medium` the middle one, `high` the most capable. With fewer than three, `medium` takes the next one up from `small`. Give it the worktree path, the spec path, the plan path and the task ID. Tell it to run rs-implement-task, to leave PLAN.md alone and to report done or blocked with the reason. Install dependencies in the worktree first if the project needs them.
 3. **Collect.** For each task that finished, in ID order:
 
    ```sh
@@ -42,7 +42,7 @@ Runs one plan. When the user asks for all plans, follow `## All plans`, which ru
    ```
 
    A cherry-pick conflict means the plan missed a dependency: run `git cherry-pick --abort`, mark the task `blocked`, remove its worktree and keep its branch for the user.
-4. **Escalate.** A `small` task that reports blocked or leaves a failing gate runs once more on `default`. Reset its worktree first with `git -C ".worktrees/$id" reset --hard "$base"`. Only a `default` run can mark a task `blocked`; then remove its worktree and keep its branch.
+4. **Escalate.** A `small` or `medium` task that reports blocked or leaves a failing gate runs again on the next model up, until `high`. Reset its worktree first with `git -C ".worktrees/$id" reset --hard "$base"`. Only a `high` run can mark a task `blocked`; then remove its worktree and keep its branch.
 5. **Gate.** After a batch of more than one task, run rs-check-and-commit on the combined result.
 6. **Record.** Update the statuses in PLAN.md and commit them, such as `Mark T2 and T3 done`.
 7. Repeat until no task is ready.

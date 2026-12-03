@@ -23,7 +23,7 @@ DEFAULT_METHOD = "test"
 TASK_STATUSES = ("todo", "in-progress", "verify", "done", "blocked")
 STARTED = ("in-progress", "verify", "done")
 FINISHED = ("verify", "done")
-MODELS = ("small", "default")
+MODELS = ("small", "medium", "high")
 REQUIRED_FIELDS = ("Goal", "Files", "Model")
 
 HEADER_FIELD = re.compile(r"^- (\w[\w ]*):[ \t]*(.*)$", re.MULTILINE)
@@ -135,7 +135,7 @@ def table_problems(tasks):
 def section_problems(name, fields):
     problems = [f"{name} has no {field}" for field in REQUIRED_FIELDS if not fields.get(field)]
     if fields.get("Model") and fields["Model"] not in MODELS:
-        problems.append(f"{name}: Model must be {' or '.join(MODELS)}")
+        problems.append(f"{name}: Model must be {', '.join(MODELS[:-1])} or {MODELS[-1]}")
 
     return problems
 

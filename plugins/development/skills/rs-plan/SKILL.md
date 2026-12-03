@@ -38,7 +38,7 @@ If the project has `.agents/overrides/rs-plan.md`, read it first. Where it confl
 - Scenarios: which spec scenarios it makes pass, such as S1, S2.
 - Requirements: which non-functional requirements it satisfies, such as N1.
 - Checks: which spec checks it satisfies, such as C1.
-- Model: small | default
+- Model: small | medium | high
 - Notes: anything the implementer must know.
 ```
 
@@ -61,4 +61,4 @@ Show the changes, get approval, set `Approved` and commit spec and plan together
 - Every scenario in the spec is covered by exactly one task. Every non-functional requirement and check is covered by at least one task.
 - A task depends on another when it needs that task's code or touches the same files. Tasks with no dependency between them and no shared files can run in parallel, so split along those lines where it is natural.
 - List every file a task touches. rs-run-plan uses `Files` to decide what runs in parallel.
-- `Model: small` for mechanical work that follows an existing pattern, such as data types, wiring, CRUD, configuration or a UI like existing screens. `Model: default` for logic, concurrency, security, anything spanning several areas, or when unsure.
+- `Model: small` for mechanical work that follows an existing pattern, such as data types, wiring, CRUD, configuration or a UI like existing screens. `Model: medium` for ordinary logic within one area. `Model: high` for complex logic, concurrency, security, anything spanning several areas, or when unsure.
