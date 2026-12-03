@@ -16,3 +16,7 @@
 - Hot paths return a collection or a struct enumerator, not an iterator block. Each `yield` method call allocates.
 - New APIs take `params ReadOnlySpan<T>`, not `params T[]`, when the project's language version allows it.
 - Hot paths avoid `params object[]` APIs. They allocate an array and box value types.
+- Hot paths use `static` lambdas and pass state through overloads that take a state argument, such as `GetOrAdd(key, factory, arg)`. A capturing lambda allocates a closure and a delegate per call.
+- Captured variables live in the narrowest scope. The closure is allocated when that scope starts, even if the lambda never runs.
+- Hot paths cache delegates to instance methods in a field. Each conversion of an instance method group allocates.
+- Local functions that are only called directly, never converted to a delegate, do not allocate for their captures.
