@@ -34,6 +34,8 @@ NEXT_ITEM = re.compile(r"^(- |#|\s*$)", re.MULTILINE)
 VERIFIED_BY = re.compile(r"Verified by:[ \t]*(.*)", re.IGNORECASE)
 TASK_ROW = re.compile(r"^\|\s*(T\d+)\s*\|(.*)\|\s*$", re.MULTILINE)
 TASK_SECTION = re.compile(r"^## (T\d+)\.", re.MULTILINE)
+TASKS_SECTION = re.compile(r"^## (Tasks)\s*$", re.MULTILINE)
+SECTION = re.compile(r"^## ", re.MULTILINE)
 TASK_ID = re.compile(r"\bT\d+\b")
 COVERED = {"Scenarios": re.compile(r"\bS\d+\b"), "Requirements": re.compile(r"\bN\d+\b"), "Checks": re.compile(r"\bC\d+\b")}
 
@@ -99,7 +101,8 @@ def check_spec(text):
 def table_tasks(text):
     """Dependencies and status of each task in the table, by ID."""
     tasks = {}
-    for name, rest in TASK_ROW.findall(text):
+    table = next((body for _, body in blocks(text, TASKS_SECTION, SECTION)), "")
+    for name, rest in TASK_ROW.findall(table):
         cells = [cell.strip() for cell in rest.split("|")]
         tasks[name] = (TASK_ID.findall(cells[-2]) if len(cells) > 1 else [], cells[-1])
 
@@ -166,7 +169,7 @@ def check_plan(text, spec_text, spec_status, spec_ids):
         problems.append(f"Status must be {' or '.join(STATUSES)}")
 
     tasks = table_tasks(text)
-    sections = {name: dict(HEADER_FIELD.findall(body)) for name, body in blocks(text, TASK_SECTION, re.compile(r"^## ", re.MULTILINE))}
+    sections = {name: dict(HEADER_FIELD.findall(body)) for name, body in blocks(text, TASK_SECTION, SECTION)}
     problems += [f"{name} is in the table but has no section" for name in tasks if name not in sections]
     problems += [f"{name} has a section but is not in the table" for name in sections if name not in tasks]
     problems += table_problems(tasks)

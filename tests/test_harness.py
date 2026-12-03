@@ -1184,6 +1184,13 @@ class CheckSpecsTest(ProjectCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_run_record_tables_are_not_tasks(self):
+        run = "\n## Run 2026-01-11\n\n| Task | Commit | Model |\n|------|--------|-------|\n| T1 | abc1234 | high |\n"
+
+        result = self.check(plan=PLAN + run)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_project_without_specs_passes(self):
         result = subprocess.run([sys.executable, str(CHECK_SPECS)], cwd=self.project, capture_output=True, text=True)
 
