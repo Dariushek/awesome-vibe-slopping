@@ -14,3 +14,5 @@
 - Initialize a generic struct with `default`, not `new T()`, unless its constructor must run. `new T()` compiles to `Activator.CreateInstance<T>()`.
 - Generic code that creates instances takes a factory or a `static abstract` interface member, not a `new()` constraint.
 - Hot paths return a collection or a struct enumerator, not an iterator block. Each `yield` method call allocates.
+- New APIs take `params ReadOnlySpan<T>`, not `params T[]`, when the project's language version allows it.
+- Hot paths avoid `params object[]` APIs. They allocate an array and box value types.
