@@ -279,10 +279,10 @@ class SyncTest(ProjectCase):
         head, _, body = agent.partition("\n---\n")
         self.assertIn("name: rs-code-reviewer\n", head)
         self.assertIn("allowed-tools:\n  - read\n  - grep\n  - glob\n  - exec\n", head)
-        self.assertIn("  - skill", head)
+        self.assertNotIn("  - skill", head)
         self.assertNotIn("skills:", head)
         self.assertNotIn("Bash", head)
-        self.assertIn("`rs-review`", body)
+        self.assertIn("`.agents/skills/rs-review/SKILL.md`", body)
 
     def test_devin_agents_are_rebuilt_from_the_source_on_every_sync(self):
         run("sync", str(self.project), "development", "--targets", "agents,devin")
@@ -434,12 +434,26 @@ class DevinAgentTest(unittest.TestCase):
             "---\n\nDo the work.\n"
         ))
 
-    def test_preloaded_skills_become_an_instruction_and_the_skill_tool(self):
+    def test_preloaded_skills_become_an_instruction_to_read_their_files(self):
         built = harness.devin_agent("---\nname: helper\ntools: Read\nskills: rs-review, playwright\n---\n\nDo the work.\n")
 
-        self.assertIn("  - read\n  - skill\n", built)
         self.assertNotIn("\nskills:", built)
-        self.assertIn("\n---\n\nBefore anything else load these skills: `rs-review`, `playwright`.\n\nDo the work.\n", built)
+        self.assertIn(
+            "\n---\n\nBefore anything else read these skill files with the read tool and follow them: "
+            "`.agents/skills/rs-review/SKILL.md`, `.agents/skills/playwright/SKILL.md`. "
+            "Look under the project root, then under your home directory.\n\nDo the work.\n",
+            built,
+        )
+
+    def test_preloaded_skills_add_no_skill_tool(self):
+        built = harness.devin_agent("---\nname: helper\ntools: Read\nskills: rs-review\n---\n\nDo the work.\n")
+
+        self.assertNotIn("  - skill", built)
+
+    def test_preloaded_skills_add_the_read_tool(self):
+        built = harness.devin_agent("---\nname: helper\ntools: Bash\nskills: rs-review\n---\n\nDo the work.\n")
+
+        self.assertIn("allowed-tools:\n  - exec\n  - get_output\n  - kill_shell\n  - read\n---", built)
 
     def test_agent_without_a_tool_list_keeps_all_tools(self):
         built = harness.devin_agent("---\nname: helper\nskills: rs-review\n---\n\nDo the work.\n")

@@ -62,8 +62,13 @@ DEVIN_TOOLS = {
     "WebFetch": ("webfetch",),
     "Skill": ("skill",),
 }
-DEVIN_SKILL_TOOL = "skill"
-DEVIN_PRELOAD = "Before anything else load these skills: {skills}."
+# Devin gives custom subagents no skill tool, so preloaded skills are read as files.
+DEVIN_READ_TOOL = "read"
+DEVIN_SKILL_FILE = ".agents/skills/{name}/SKILL.md"
+DEVIN_PRELOAD = (
+    "Before anything else read these skill files with the read tool and follow them: {skills}. "
+    "Look under the project root, then under your home directory."
+)
 # Model names differ between agents. Without one, Devin uses its default subagent model.
 DEVIN_DROPPED = ("model",)
 OVERRIDE_PATH = ".agents/overrides/{name}.md"
@@ -219,7 +224,7 @@ def devin_tools(tools, skills):
         names += DEVIN_TOOLS[tool]
 
     if skills:
-        names.append(DEVIN_SKILL_TOOL)
+        names.append(DEVIN_READ_TOOL)
 
     return list(dict.fromkeys(names))
 
@@ -242,7 +247,7 @@ def devin_agent(text):
 
     lines.append(FRONTMATTER_FENCE)
     if skills:
-        named = ", ".join(f"`{skill}`" for skill in skills)
+        named = ", ".join(f"`{DEVIN_SKILL_FILE.format(name=skill)}`" for skill in skills)
         lines += ["", DEVIN_PRELOAD.format(skills=named)]
 
     return "\n".join(lines) + "\n" + body
