@@ -1434,6 +1434,62 @@ class AnsibleGuardTest(unittest.TestCase):
         self.assertEqual(self.call("ansible-playbook site.yml", tool="Write").returncode, 0)
 
 
+class AnsibleGuardScriptTest(unittest.TestCase):
+    """Scripts that wrap ansible-playbook, such as a project's deploy script."""
+
+    BLOCKED = 2
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        (self.root / "deploy").mkdir()
+        self.write("deploy/deploy.sh", '#!/bin/sh\ncd "$(dirname "$0")"\nexec ansible-playbook deploy.yml "$@"\n')
+        self.write("deploy/lint.sh", "#!/bin/sh\nansible-playbook --syntax-check deploy.yml\n")
+        self.write("deploy/notes.sh", "#!/bin/sh\necho 'run ansible-playbook by hand'\n")
+
+    def write(self, name, text):
+        (self.root / name).write_text(text)
+
+    def call(self, command, tool="Bash"):
+        call = {"tool_name": tool, "cwd": str(self.root), "tool_input": {"command": command}}
+        return subprocess.run([sys.executable, str(ANSIBLE_GUARD)], input=json.dumps(call), capture_output=True, text=True)
+
+    def assert_asks(self, command):
+        result = self.call(command)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.stdout, "", f"{command} ran without an ask")
+        self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"], "ask", command)
+
+    def assert_allowed(self, command):
+        result = self.call(command)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), f"{command}: {result.stderr}")
+
+    def test_script_that_applies_a_playbook_asks_the_user(self):
+        for command in (
+            "deploy/deploy.sh",
+            "./deploy/deploy.sh -e x=y",
+            "cd deploy && ./deploy.sh",
+            f"{self.root}/deploy/deploy.sh",
+            "env deploy/deploy.sh",
+            "sh deploy/deploy.sh",
+            "bash ./deploy/deploy.sh remove-dump",
+        ):
+            self.assert_asks(command)
+
+    def test_script_that_only_checks_a_playbook_is_allowed(self):
+        self.assert_allowed("deploy/lint.sh")
+
+    def test_script_that_only_names_a_playbook_run_is_allowed(self):
+        self.assert_allowed("deploy/notes.sh")
+
+    def test_agent_that_cannot_run_a_script_that_applies_is_refused(self):
+        result = self.call("deploy/deploy.sh", tool="exec")
+
+        self.assertEqual(result.returncode, self.BLOCKED)
+        self.assertIn("ask the user", result.stderr)
+
+
 SLN = (
     "\ufeff\r\nMicrosoft Visual Studio Solution File, Format Version 12.00\r\n"
     'Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{22222222-2222-2222-2222-222222222222}"\r\n'
