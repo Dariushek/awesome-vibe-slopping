@@ -25,6 +25,7 @@ CHECK_SPECS = REPO / "plugins" / "development" / "githooks" / "check-specs"
 AGENT_RULES = REPO / "plugins" / "development" / "hooks" / "agent-rules.py"
 COMMIT_MESSAGE = REPO / "plugins" / "git-hooks" / "githooks" / "commit-message"
 SOLUTION_ITEMS = REPO / "plugins" / "dotnet" / "githooks" / "solution-items"
+ANSIBLE_GUARD = REPO / "plugins" / "ansible" / "hooks" / "ansible-guard.py"
 
 # The harness resolves user-level paths at import, so point home at a sandbox first.
 HOME = tempfile.TemporaryDirectory()
@@ -1365,6 +1366,72 @@ class AgentRulesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AnsibleGuardTest(unittest.TestCase):
+    BLOCKED = 2
+
+    def call(self, command, tool="Bash"):
+        call = {"tool_name": tool, "tool_input": {"command": command}}
+        return subprocess.run([sys.executable, str(ANSIBLE_GUARD)], input=json.dumps(call), capture_output=True, text=True)
+
+    def assert_asks(self, command):
+        result = self.call(command)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"], "ask", command)
+
+    def assert_allowed(self, command):
+        result = self.call(command)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), f"{command}: {result.stderr}")
+
+    def test_applying_a_playbook_asks_the_user(self):
+        for command in (
+            "ansible-playbook site.yml",
+            "cd infra && uv run ansible-playbook -i inventory.yml site.yml --diff",
+            "VPS_HOST=x /usr/bin/ansible-playbook site.yml",
+            "echo $(ansible-playbook site.yml)",
+        ):
+            self.assert_asks(command)
+
+    def test_dry_run_and_inspection_are_allowed(self):
+        for command in (
+            "ansible-playbook site.yml --check --diff",
+            "ansible-playbook -CD site.yml --limit vps",
+            "ansible-playbook site.yml --syntax-check",
+            "ansible-playbook site.yml --list-tasks",
+            "ansible-lint && yamllint .",
+            "ansible-galaxy collection install -r requirements.yml",
+        ):
+            self.assert_allowed(command)
+
+    def test_ad_hoc_command_that_may_change_a_host_asks_the_user(self):
+        for command in ("ansible vps -a 'rm -rf /srv'", "ansible vps -b -m ansible.builtin.apt -a name=htop"):
+            self.assert_asks(command)
+
+    def test_read_only_ad_hoc_command_is_allowed(self):
+        for command in ("ansible vps -m ping", "ansible all -m ansible.builtin.setup", "ansible vps -C -m apt -a name=htop"):
+            self.assert_allowed(command)
+
+    def test_opening_the_vault_is_blocked(self):
+        for command in ("ansible-vault view group_vars/all/vault.yml", "ansible-vault decrypt secrets.yml"):
+            result = self.call(command)
+            self.assertEqual(result.returncode, self.BLOCKED, command)
+            self.assertIn("secrets stay encrypted", result.stderr)
+
+    def test_encrypting_a_value_is_allowed(self):
+        self.assert_allowed("ansible-vault encrypt group_vars/all/vault.yml")
+
+    def test_playbook_named_in_a_commit_message_is_allowed(self):
+        self.assert_allowed("git commit -F - <<'EOF'\nRun ansible-playbook site.yml from CI\nEOF")
+
+    def test_agent_that_cannot_ask_is_refused(self):
+        result = self.call("ansible-playbook site.yml", tool="exec")
+
+        self.assertEqual(result.returncode, self.BLOCKED)
+        self.assertIn("ask the user", result.stderr)
+
+    def test_other_tools_are_not_checked(self):
+        self.assertEqual(self.call("ansible-playbook site.yml", tool="Write").returncode, 0)
 
 
 SLN = (

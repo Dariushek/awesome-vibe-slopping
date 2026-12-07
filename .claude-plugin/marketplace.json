@@ -86,6 +86,11 @@
       "name": "testing",
       "source": "./plugins/testing",
       "description": "Test strategy for applications with an API and a database: integration tests first, fakes only where needed, one end-to-end test per feature."
+    },
+    {
+      "name": "ansible",
+      "source": "./plugins/ansible",
+      "description": "Ansible server configuration: idempotent roles, dry runs only, a role README as the spec, applying left to the user or CI."
     }
   ]
 }

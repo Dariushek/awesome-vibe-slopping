@@ -39,6 +39,7 @@ bin/harness                       sync and validation
 | `after-edit`    | Formatters and other fixes after each agent edit and at the end of its turn |
 | `docs`          | `rs-readme`: what to install, how to run and test     |
 | `testing`       | Integration tests first, fakes, one e2e per feature. `rs-test-setup` |
+| `ansible`       | Idempotent roles, dry runs only, role README as spec. Needs `validation` |
 
 ## Commands
 
@@ -63,6 +64,7 @@ Skills a user can call, as `/<name>` in Claude Code or by name in other agents.
 | `development` | `/rs-check-and-commit` | Run the validation gate, fix, commit |
 | `docs` | `/rs-readme` | Write or update the project README |
 | `testing` | `/rs-test-setup` | Set up integration, fake and e2e testing |
+| `ansible` | `/rs-ansible-change` | Spec a role in its README, write it, dry run against the servers |
 
 Agents in `development` are dispatched by these skills, not called directly.
 
@@ -136,6 +138,7 @@ A command can take only the changed files:
 | Spec and plan structure | `.githooks/check-specs`, from the `development` bundle, as a `commit` command | With `--no-verify` |
 | `--no-verify`, changes to `core.hooksPath`, `.githooks/` or `.claude/hooks/`, taking the guard out of the agent settings | An agent hook, from the `validation` bundle | By a human, and by agents without tool hooks |
 | Subagents kept to their role: the code reviewer to read-only git, the verifier and the gate runner to no git changes, the task implementer to no push | An agent hook, from the `development` bundle | By agents without tool hooks |
+| Applying a playbook or a changing ad hoc command, which asks the user; opening the vault, which is refused | An agent hook, from the `ansible` bundle | By agents without tool hooks |
 | Removing or changing a command in `.agents/validation.json` | The agent hook from the `validation` bundle, which asks the user | By a human, and by agents without tool hooks |
 | Any change to the commands in `.agents/after-edit.json` | The agent hook from the `validation` bundle, which asks the user | By a human, and by agents without tool hooks |
 | All of the above | CI running `.githooks/validate all` | No |
