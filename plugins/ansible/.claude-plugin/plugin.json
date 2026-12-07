@@ -1,6 +1,6 @@
 {
   "name": "ansible",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Ansible server configuration: idempotent roles, dry runs only, a role README as the spec, applying left to the user or CI.",
   "author": {
     "name": "Dariushek"

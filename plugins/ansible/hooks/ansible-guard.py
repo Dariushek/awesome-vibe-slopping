@@ -2,13 +2,14 @@
 """Keep agents to dry runs against servers and away from decrypted secrets.
 
 Reads a shell tool call as JSON on standard input. A playbook run without check
-mode and an ad hoc command that may change a host ask the user first. Opening
-the vault is refused. Exit code 2 blocks the call and shows the message to the
+mode and an ad hoc command that may change a host ask the user first, also when
+a script the agent runs does it. Opening the vault is refused. Exit code 2 blocks the call and shows the message to the
 agent. A decision printed as JSON asks the user. Agents that cannot ask, such as
 Devin, are refused instead. Anything it cannot read is let through.
 """
 
 import json
+import os
 import re
 import shlex
 import sys
@@ -28,6 +29,10 @@ DEFAULT_MODULE = "command"
 READ_ONLY_MODULES = {"ping", "setup", "gather_facts", "service_facts", "package_facts"}
 BUILTIN = "ansible.builtin."
 OPENS_SECRETS = {"view", "decrypt", "edit"}
+# A script the agent runs is read too, so a wrapper such as deploy.sh asks like the playbook it runs.
+SHELLS = {"sh", "bash", "dash", "zsh"}
+SCRIPT_LIMIT = 64 * 1024
+SCRIPT_DEPTH = 2
 
 HEREDOC_BODY = re.compile(r"(?<=<<)-?\s*[\"']?(\w+)[\"']?[^\n]*\n.*?^\s*\1$", re.DOTALL | re.MULTILINE)
 SUBSTITUTION = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
@@ -43,6 +48,7 @@ VAULT_REASON = (
     "Blocked: secrets stay encrypted. Never view, decrypt or edit the vault. "
     "Ask the user to change the secret."
 )
+SCRIPT_REASON = "The script {} runs ansible-playbook without --check. "
 CANNOT_ASK = " This agent cannot ask for approval here, so stop and ask the user to run it."
 
 
@@ -100,8 +106,45 @@ def dry(arguments):
     return any(CHECK_MODE.match(a) or a in CHANGES_NOTHING for a in arguments)
 
 
-def check_segment(segment):
-    tokens = words(segment)
+def script(tokens, cwd):
+    """The script file a command runs, directly or through a shell, if any."""
+    if tokens and program(tokens) in SHELLS:
+        tokens = tokens[1:]
+
+    if not tokens or "/" not in tokens[0] and not tokens[0].endswith(".sh"):
+        return None
+
+    path = os.path.join(cwd, os.path.expanduser(tokens[0]))
+    return path if os.path.isfile(path) else None
+
+
+def read_script(path):
+    try:
+        with open(path, encoding="utf-8") as file:
+            return file.read(SCRIPT_LIMIT)
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def check_command(command, cwd, depth=0):
+    for segment in segments(command):
+        tokens = words(segment)
+        if program(tokens) == "cd" and len(tokens) == 2:
+            cwd = os.path.join(cwd, os.path.expanduser(tokens[1]))
+            continue
+
+        check_segment(tokens)
+        path = script(tokens, cwd) if depth < SCRIPT_DEPTH else None
+        if not path:
+            continue
+
+        try:
+            check_command(read_script(path), os.path.dirname(path), depth + 1)
+        except Ask as ask:
+            raise Ask(SCRIPT_REASON.format(os.path.relpath(path, cwd)) + str(ask)) from ask
+
+
+def check_segment(tokens):
     name, arguments = program(tokens), tokens[1:]
     if name == VAULT and arguments[:1] and arguments[0] in OPENS_SECRETS:
         raise Block(VAULT_REASON)
@@ -125,9 +168,9 @@ def main():
     can_ask = SHELL_TOOLS[call["tool_name"]]
     tool_input = call.get("tool_input")
     command = str(tool_input.get("command", "")) if isinstance(tool_input, dict) else ""
+    cwd = str(call.get("cwd") or os.getcwd())
     try:
-        for segment in segments(command):
-            check_segment(segment)
+        check_command(command, cwd)
     except Block as block:
         print(block, file=sys.stderr)
         return BLOCKED
