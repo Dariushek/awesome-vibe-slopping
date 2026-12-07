@@ -1470,7 +1470,7 @@ class AnsibleGuardScriptTest(unittest.TestCase):
             "deploy/deploy.sh",
             "./deploy/deploy.sh -e x=y",
             "cd deploy && ./deploy.sh",
-            f"{self.root}/deploy/deploy.sh",
+            f"{self.root.as_posix()}/deploy/deploy.sh",
             "env deploy/deploy.sh",
             "sh deploy/deploy.sh",
             "bash ./deploy/deploy.sh remove-dump",
