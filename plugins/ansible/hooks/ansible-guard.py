@@ -31,7 +31,11 @@ BUILTIN = "ansible.builtin."
 OPENS_SECRETS = {"view", "decrypt", "edit"}
 # A script the agent runs is read too, so a wrapper such as deploy.sh asks like the playbook it runs.
 SHELLS = {"sh", "bash", "dash", "zsh"}
-SHELL_STRING = "-c"
+SHELL_STRING = "c"  # the option, alone or in a cluster such as -lc
+SOURCE = {"source", "."}
+EVAL = "eval"
+OPTION_WITH_VALUE = {"-o", "+o", "-O", "+O"}
+GROUP = {"{", "}", "!"}
 CHANGE_DIRECTORY = {"cd", "pushd"}
 SCRIPT_LIMIT = 64 * 1024
 SCRIPT_DEPTH = 2
@@ -82,6 +86,10 @@ def split_outside_quotes(command):
     parts, start, quote, index = [], 0, None, 0
     while index < len(command):
         char = command[index]
+        if char == "\\" and quote != "'":
+            index += 2
+            continue
+
         if quote:
             quote = None if char == quote else quote
         elif char in "'\"":
@@ -110,6 +118,9 @@ def words(segment):
         tokens[0], tokens[-1] = tokens[0].lstrip("("), tokens[-1].rstrip(")")
         tokens = [token for token in tokens if token]
 
+    while tokens and tokens[0] in GROUP:
+        tokens.pop(0)
+
     while tokens and (ASSIGNMENT.match(tokens[0]) or tokens[0] in WRAPPERS):
         tokens.pop(0)
 
@@ -137,7 +148,7 @@ def dry(arguments):
 
 def script(tokens, cwd):
     """The script file a command runs, directly or through a shell, if any."""
-    if tokens and program(tokens) in SHELLS:
+    if tokens and (program(tokens) in SHELLS or tokens[0] in SOURCE):
         tokens = tokens[1:]
 
     if not tokens or "/" not in tokens[0] and not tokens[0].endswith(".sh"):
@@ -145,6 +156,23 @@ def script(tokens, cwd):
 
     path = os.path.join(cwd, os.path.expanduser(tokens[0]))
     return path if os.path.isfile(path) else None
+
+
+def shell_string(tokens):
+    """The command a shell runs from its -c option, such as `bash -lc '...'`, if any."""
+    if program(tokens) not in SHELLS:
+        return None
+
+    found, arguments = False, iter(tokens[1:])
+    for token in arguments:
+        if token in OPTION_WITH_VALUE:
+            next(arguments, None)
+        elif token[:1] in "-+" and not token.startswith("--"):
+            found = found or token[0] == "-" and SHELL_STRING in token[1:]
+        else:
+            return token if found else None
+
+    return None
 
 
 def read_script(path):
@@ -162,8 +190,13 @@ def check_command(command, cwd, depth=0):
             cwd = os.path.join(cwd, os.path.expanduser(tokens[1]))
             continue
 
-        if program(tokens) in SHELLS and tokens[1:2] == [SHELL_STRING] and len(tokens) > 2:
-            check_command(tokens[2], cwd, depth + 1)
+        inner = shell_string(tokens)
+        if inner is not None:
+            check_command(inner, cwd, depth + 1)
+            continue
+
+        if program(tokens) == EVAL:
+            check_command(" ".join(tokens[1:]), cwd, depth + 1)
             continue
 
         check_segment(tokens)
