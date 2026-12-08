@@ -41,7 +41,7 @@ bin/harness                       sync and validation
 | `testing`       | Integration tests first, fakes, one e2e per feature. `rs-test-setup` |
 | `ansible`       | Idempotent roles, dry runs only, role README as spec. Needs `validation` |
 | `recipes`       | `rs-recipe-note`: recipe link to a note with a dish photo. Needs `browser` |
-| `tech-notes`    | `rs-tech-note`: programming article to a note. Draft |
+| `tech-notes`    | `rs-tech-note`: programming article to a note, reviewed against sources. Draft |
 
 ## Commands
 
