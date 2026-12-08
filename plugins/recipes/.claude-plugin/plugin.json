@@ -1,0 +1,11 @@
+{
+  "name": "recipes",
+  "version": "0.1.0",
+  "description": "Recipe notes from links: Instagram, TikTok, Facebook and recipe sites, with a dish photo, filed for review.",
+  "author": {
+    "name": "Dariushek"
+  },
+  "dependencies": [
+    "browser"
+  ]
+}
