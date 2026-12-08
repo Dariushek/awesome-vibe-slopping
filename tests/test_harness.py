@@ -1474,6 +1474,7 @@ class AnsibleGuardScriptTest(unittest.TestCase):
             "env deploy/deploy.sh",
             "sh deploy/deploy.sh",
             "bash ./deploy/deploy.sh remove-dump",
+            "bash deploy/deploy.sh -c x",
         ):
             self.assert_asks(command)
 
@@ -1486,6 +1487,29 @@ class AnsibleGuardScriptTest(unittest.TestCase):
             "bash -c 'ansible-playbook site.yml'",
         ):
             self.assert_asks(command)
+
+    def test_script_after_an_escaped_quote_asks_the_user(self):
+        for command in (
+            "echo it\\'s && deploy/deploy.sh",
+            'echo "\\"" && deploy/deploy.sh',
+        ):
+            self.assert_asks(command)
+
+    def test_script_run_through_shell_options_eval_source_or_braces_asks_the_user(self):
+        for command in (
+            "bash -lc 'deploy/deploy.sh'",
+            "bash -e -c 'deploy/deploy.sh'",
+            "bash -o pipefail -c 'deploy/deploy.sh'",
+            "eval deploy/deploy.sh",
+            "eval 'cd deploy && ./deploy.sh'",
+            "source deploy/deploy.sh",
+            ". deploy/deploy.sh",
+            "{ cd deploy && ./deploy.sh; }",
+        ):
+            self.assert_asks(command)
+
+    def test_quoted_operator_in_a_harmless_command_is_allowed(self):
+        self.assert_allowed("echo 'a && deploy/deploy.sh'")
 
     def test_script_that_only_checks_a_playbook_is_allowed(self):
         self.assert_allowed("deploy/lint.sh")
