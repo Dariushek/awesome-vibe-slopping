@@ -1,11 +1,11 @@
 ---
-name: rs-recipe-note
+name: rs-notes-recipe
 description: Turn a recipe link into a note with a dish photo. Use when the user shares a link to a recipe, such as an Instagram or TikTok reel, a Facebook post or a recipe site, and asks to add, save or extract it.
 ---
 
 # Recipe note
 
-If the project has `.agents/overrides/rs-recipe-note.md`, read it first. Where it conflicts with this skill, it wins. It names the folders and the note language.
+If the project has `.agents/overrides/rs-notes-recipe.md`, read it first. Where it conflicts with this skill, it wins. It names the folders and the note language.
 
 ## Folders
 
@@ -24,7 +24,7 @@ Without an override, ask for both once.
 2. **Photo.** Look at the image before using it. It must show the finished dish. A thumbnail with a text overlay is no good: take a clean frame from the video with `ffmpeg`. Save it as `<files folder>/<recipe name>.jpg`.
 3. **Note.** Write `<review folder>/<recipe name>.md` in the format below, in the note language. Compress steps to short imperative sentences. Keep every quantity.
 4. **Link.** When the recipe is a part of another note, such as a sauce or a starter, replace that part with a `[[<recipe name>]]` link and say what you removed.
-5. **Links.** Run the `rs-note-links` skill on the new note.
+5. **Links.** Run the `rs-notes-links` skill on the new note.
 6. **Report.** Name the note and the photo. Commit only when asked.
 
 ## Note format

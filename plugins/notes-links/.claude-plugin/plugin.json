@@ -1,6 +1,6 @@
 {
-  "name": "notes",
-  "version": "0.1.0",
+  "name": "notes-links",
+  "version": "0.2.0",
   "description": "Note vault helpers: propose links from a new note to related existing notes, added after the user accepts.",
   "author": {
     "name": "Dariushek"

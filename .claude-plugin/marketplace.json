@@ -93,18 +93,18 @@
       "description": "Ansible server configuration: idempotent roles, dry runs only, a role README as the spec, applying left to the user or CI."
     },
     {
-      "name": "notes",
-      "source": "./plugins/notes",
+      "name": "notes-links",
+      "source": "./plugins/notes-links",
       "description": "Note vault helpers: propose links from a new note to related existing notes, added after the user accepts."
     },
     {
-      "name": "recipes",
-      "source": "./plugins/recipes",
+      "name": "notes-recipes",
+      "source": "./plugins/notes-recipes",
       "description": "Recipe notes from links: Instagram, TikTok, Facebook and recipe sites, with a dish photo, filed for review."
     },
     {
-      "name": "tech-notes",
-      "source": "./plugins/tech-notes",
+      "name": "notes-tech",
+      "source": "./plugins/notes-tech",
       "description": "Technical notes from programming articles: context, conclusion, reasoning. Draft."
     }
   ]
