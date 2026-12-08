@@ -1477,6 +1477,16 @@ class AnsibleGuardScriptTest(unittest.TestCase):
         ):
             self.assert_asks(command)
 
+    def test_script_run_through_a_shell_string_or_subshell_asks_the_user(self):
+        for command in (
+            "bash -c 'deploy/deploy.sh'",
+            "sh -c 'cd deploy && ./deploy.sh'",
+            "(cd deploy && ./deploy.sh)",
+            "pushd deploy && ./deploy.sh",
+            "bash -c 'ansible-playbook site.yml'",
+        ):
+            self.assert_asks(command)
+
     def test_script_that_only_checks_a_playbook_is_allowed(self):
         self.assert_allowed("deploy/lint.sh")
 
