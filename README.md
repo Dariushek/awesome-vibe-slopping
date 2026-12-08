@@ -40,8 +40,9 @@ bin/harness                       sync and validation
 | `docs`          | `rs-readme`: what to install, how to run and test     |
 | `testing`       | Integration tests first, fakes, one e2e per feature. `rs-test-setup` |
 | `ansible`       | Idempotent roles, dry runs only, role README as spec. Needs `validation` |
-| `recipes`       | `rs-recipe-note`: recipe link to a note with a dish photo. Needs `browser` |
-| `tech-notes`    | `rs-tech-note`: programming article to a note, reviewed against sources. Draft |
+| `notes`         | `rs-note-links`: propose links from a new note to related notes |
+| `recipes`       | `rs-recipe-note`: recipe link to a note with a dish photo. Needs `browser`, `notes` |
+| `tech-notes`    | `rs-tech-note`: programming article to a note, reviewed against sources. Needs `notes`. Draft |
 
 ## Commands
 
@@ -67,6 +68,7 @@ Skills a user can call, as `/<name>` in Claude Code or by name in other agents.
 | `docs` | `/rs-readme` | Write or update the project README |
 | `testing` | `/rs-test-setup` | Set up integration, fake and e2e testing |
 | `ansible` | `/rs-ansible-change` | Spec a role in its README, write it, dry run against the servers |
+| `notes` | `/rs-note-links` | Propose and add links to related notes |
 | `recipes` | `/rs-recipe-note` | Recipe link to a note with a dish photo |
 | `tech-notes` | `/rs-tech-note` | Programming article to a note |
 

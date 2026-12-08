@@ -1,8 +1,11 @@
 {
   "name": "tech-notes",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Technical notes from programming articles: context, conclusion, reasoning. Draft.",
   "author": {
     "name": "Dariushek"
-  }
+  },
+  "dependencies": [
+    "notes"
+  ]
 }

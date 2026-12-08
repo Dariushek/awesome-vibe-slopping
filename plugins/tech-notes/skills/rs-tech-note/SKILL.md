@@ -19,7 +19,8 @@ Draft. The format may change.
    - **Verdict:** whether you agree, in one or two sentences.
    - **Proposals:** numbered corrections, missing caveats and disagreements. Each says what to change in the note and cites the sources behind it as links. Mark a proposal that rests on your own reasoning without a source as such.
 6. **Apply.** The user accepts or rejects proposals by number. Work the accepted ones into the note, with their sources under `**Sources:**` at the end. Leave rejected ones out.
-7. **Report.** Name the note. Commit only when asked.
+7. **Links.** Run the `rs-note-links` skill on the new note.
+8. **Report.** Name the note. Commit only when asked.
 
 ## Note format
 

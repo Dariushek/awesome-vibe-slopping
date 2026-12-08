@@ -24,7 +24,8 @@ Without an override, ask for both once.
 2. **Photo.** Look at the image before using it. It must show the finished dish. A thumbnail with a text overlay is no good: take a clean frame from the video with `ffmpeg`. Save it as `<files folder>/<recipe name>.jpg`.
 3. **Note.** Write `<review folder>/<recipe name>.md` in the format below, in the note language. Compress steps to short imperative sentences. Keep every quantity.
 4. **Link.** When the recipe is a part of another note, such as a sauce or a starter, replace that part with a `[[<recipe name>]]` link and say what you removed.
-5. **Report.** Name the note and the photo. Commit only when asked.
+5. **Links.** Run the `rs-note-links` skill on the new note.
+6. **Report.** Name the note and the photo. Commit only when asked.
 
 ## Note format
 
