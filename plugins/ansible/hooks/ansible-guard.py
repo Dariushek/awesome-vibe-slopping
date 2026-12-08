@@ -31,6 +31,8 @@ BUILTIN = "ansible.builtin."
 OPENS_SECRETS = {"view", "decrypt", "edit"}
 # A script the agent runs is read too, so a wrapper such as deploy.sh asks like the playbook it runs.
 SHELLS = {"sh", "bash", "dash", "zsh"}
+SHELL_STRING = "-c"
+CHANGE_DIRECTORY = {"cd", "pushd"}
 SCRIPT_LIMIT = 64 * 1024
 SCRIPT_DEPTH = 2
 
@@ -72,7 +74,29 @@ def segments(command):
         inner.append(found.group(1) or found.group(2) or "")
         command = command[:found.start()] + " SUBSTITUTED " + command[found.end():]
 
-    return [part for part in SEGMENT.split("\n".join([command, *inner])) if part.strip()]
+    return [part for part in split_outside_quotes("\n".join([command, *inner])) if part.strip()]
+
+
+def split_outside_quotes(command):
+    """Split at the operators of SEGMENT, except inside quotes, so `sh -c 'a && b'` stays whole."""
+    parts, start, quote, index = [], 0, None, 0
+    while index < len(command):
+        char = command[index]
+        if quote:
+            quote = None if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        else:
+            found = SEGMENT.match(command, index)
+            if found:
+                parts.append(command[start:index])
+                index = start = found.end()
+                continue
+
+        index += 1
+
+    parts.append(command[start:])
+    return parts
 
 
 def words(segment):
@@ -80,6 +104,11 @@ def words(segment):
         tokens = shlex.split(segment)
     except ValueError:
         tokens = segment.split()
+
+    # A subshell's parentheses stick to its first and last word, as in `(cd deploy && ./deploy.sh)`.
+    if tokens:
+        tokens[0], tokens[-1] = tokens[0].lstrip("("), tokens[-1].rstrip(")")
+        tokens = [token for token in tokens if token]
 
     while tokens and (ASSIGNMENT.match(tokens[0]) or tokens[0] in WRAPPERS):
         tokens.pop(0)
@@ -129,8 +158,12 @@ def read_script(path):
 def check_command(command, cwd, depth=0):
     for segment in segments(command):
         tokens = words(segment)
-        if program(tokens) == "cd" and len(tokens) == 2:
+        if program(tokens) in CHANGE_DIRECTORY and len(tokens) == 2:
             cwd = os.path.join(cwd, os.path.expanduser(tokens[1]))
+            continue
+
+        if program(tokens) in SHELLS and tokens[1:2] == [SHELL_STRING] and len(tokens) > 2:
+            check_command(tokens[2], cwd, depth + 1)
             continue
 
         check_segment(tokens)
