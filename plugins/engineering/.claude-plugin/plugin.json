@@ -1,6 +1,6 @@
 {
   "name": "engineering",
-  "version": "0.12.1",
+  "version": "0.12.2",
   "description": "Code quality, testing and local infrastructure rules.",
   "author": {
     "name": "Dariushek"
