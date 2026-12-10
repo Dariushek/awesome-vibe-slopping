@@ -164,7 +164,7 @@ Every scenario, check and non-functional requirement has one method. A scenario 
 
 | Method | Meaning | Done by |
 |--------|---------|---------|
-| `test` | An automated test carrying the ID | agent |
+| `test` | An automated test named after the item, without its ID | agent |
 | `command` | A command and its expected result, such as a build, migration dry run, analyzer or benchmark | agent |
 | `agent check` | The agent runs the app and checks by hand, with the playwright skill for UI, and saves evidence to `evidence/` next to the spec, committed with the change | agent |
 | `manual` | Steps and the expected result for a human | user |

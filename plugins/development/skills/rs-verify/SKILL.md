@@ -26,7 +26,7 @@ The verifier never edits files, apart from saving evidence.
 3. Verify every scenario, check and non-functional requirement:
    - **On screen.** Walk the Given, When and Then with the playwright skill, with the scenario's own values, at phone and desktop widths. Compare against the prototype. Do this for every scenario a user sees, whatever its method.
    - **No screen.** Run it through the public API of the running app, when it has one.
-   - **`test`.** Find the test carrying the ID. Read it to confirm it checks what the item says, with its values. Run it.
+   - **`test`.** Find the test named after the item. Read it to confirm it checks what the item says, with its values. Run it.
    - **`command`.** Run the command and compare with the expected result.
    - **`manual`.** Do not verify. List it with its steps.
 4. Try one step past each scenario: the input just outside a bound, the action repeated, the step out of order. Report anything the spec does not cover as `gap`, not as `fail`.

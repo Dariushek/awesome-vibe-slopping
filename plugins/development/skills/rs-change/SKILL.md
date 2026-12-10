@@ -51,7 +51,7 @@ What changed and why this way. Each task with the model that finished it.
 
 | ID | Method | Result | Evidence |
 |----|--------|--------|----------|
-| S1 | test | pass | OrderTests.S1_valid_order_is_placed |
+| S1 | test | pass | OrderTests.Valid_order_is_placed |
 
 ## Review
 
