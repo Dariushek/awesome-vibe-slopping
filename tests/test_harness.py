@@ -359,6 +359,20 @@ class SyncTest(ProjectCase):
         self.assertIn(f"Synced docs into {self.project}", out)
         self.assertTrue(skill.is_file())
 
+    def test_sync_all_records_the_commit_from_before_any_project_was_written(self):
+        other = tempfile.TemporaryDirectory()
+        self.addCleanup(other.cleanup)
+        run("sync", str(self.project), "docs")
+        run("sync", other.name, "docs")
+        # Syncing the harness repo itself leaves it dirty for every project after it.
+        commits = iter(["abc1234", "abc1234-dirty"])
+
+        with mock.patch.object(harness, "repo_commit", lambda: next(commits, "abc1234-dirty")):
+            run("sync", "--all")
+
+        recorded = json.loads((Path(other.name) / harness.LOCK_FILE).read_text())["commit"]
+        self.assertEqual([self.lock()["commit"], recorded], ["abc1234", "abc1234"])
+
     def test_status_forgets_a_registered_project_without_a_lock(self):
         run("sync", str(self.project), "docs")
         (self.project / harness.LOCK_FILE).unlink()

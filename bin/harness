@@ -688,7 +688,7 @@ def synced_projects():
     return projects
 
 
-def sync_project(project, requested_bundles, requested_targets, policy):
+def sync_project(project, requested_bundles, requested_targets, policy, commit):
     lock_path = project / LOCK_FILE
     lock = read_json(lock_path)
     requested = pick_bundles(requested_bundles, lock)
@@ -717,7 +717,7 @@ def sync_project(project, requested_bundles, requested_targets, policy):
     point_hooks(project, files)
     write_json(lock_path, {
         "source": GITHUB_REPO,
-        "commit": source_commit(),
+        "commit": commit,
         "bundles": requested,
         "targets": [t.value for t in targets],
         "files": files,
@@ -736,14 +736,16 @@ def cmd_sync(args):
         if not project.is_dir():
             sys.exit(f"Not a directory: {project}")
 
-        sync_project(project, args.bundles, args.targets, policy)
+        sync_project(project, args.bundles, args.targets, policy, source_commit())
         return
 
     if args.project:
         sys.exit("--all takes no project or bundles")
 
+    # Read once: syncing the harness repo itself would leave it dirty for the projects after it.
+    commit = source_commit()
     for project in synced_projects():
-        sync_project(project, None, args.targets, policy)
+        sync_project(project, None, args.targets, policy, commit)
 
 
 def cmd_global(args):
