@@ -9,5 +9,7 @@
 - No primitive types for domain concepts. An email is an `Email`, never a string. An amount is a `Money`, never an integer or a decimal. An order id is an `OrderId`, never a bare identifier.
 - Behind the edge, signatures take domain types: `FindUser(UserName)`, never `FindUser(string)`.
 - A concept earns its own type when the extreme values of its primitive would be invalid, such as a whole book as a user name or the lowest integer as a quantity.
-- Value types compare by value.
+- Value objects are immutable and compare by value.
+- Entities and aggregates are mutable. They change their own state through methods named after domain actions, never through public setters.
+- A change that would break an invariant returns an error and changes nothing.
 - Name types in the domain's own words, never in those of a framework or a third-party API.
