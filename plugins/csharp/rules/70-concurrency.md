@@ -8,6 +8,7 @@
 - `Channel<T>`, bounded by default, for producer and consumer queues. Never `BlockingCollection<T>` in async code.
 - Never `lock` around an `await`. Use `SemaphoreSlim` for async mutual exclusion.
 - Shared state: immutable data or `Concurrent*` collections first, `Interlocked` for counters, `lock` last.
+- Replace a shared immutable collection with `ImmutableInterlocked.Update`, never by plain assignment after reading it.
 - Change `ThreadPool.SetMinThreads` only after measuring starvation.
 - Libraries use `ConfigureAwait(false)` on every await, `await using` and `await foreach` included, enforced with CA2007. App code does not.
 - UI code never uses `ConfigureAwait(false)` before touching the UI.
