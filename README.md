@@ -141,6 +141,7 @@ A command can take only the changed files:
 |-------|-------------|----------------|
 | Build, analysis, tests | `pre-commit`, `pre-push` | With `--no-verify` |
 | Commit message format, no AI attribution | `commit-msg`, from the `git-hooks` bundle | With `--no-verify` |
+| No AI attribution in pull requests | An agent hook, from the `git` bundle | By a human, and by agents without tool hooks |
 | Files outside projects shown in the .NET solution | `.githooks/solution-items`, from the `dotnet` bundle, as a `commit` command | With `--no-verify` |
 | Spec and plan structure | `.githooks/check-specs`, from the `development` bundle, as a `commit` command | With `--no-verify` |
 | `--no-verify`, changes to `core.hooksPath`, `.githooks/` or `.claude/hooks/`, taking the guard out of the agent settings | An agent hook, from the `validation` bundle | By a human, and by agents without tool hooks |

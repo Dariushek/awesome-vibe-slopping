@@ -26,6 +26,7 @@ AGENT_RULES = REPO / "plugins" / "development" / "hooks" / "agent-rules.py"
 COMMIT_MESSAGE = REPO / "plugins" / "git-hooks" / "githooks" / "commit-message"
 SOLUTION_ITEMS = REPO / "plugins" / "dotnet" / "githooks" / "solution-items"
 ANSIBLE_GUARD = REPO / "plugins" / "ansible" / "hooks" / "ansible-guard.py"
+PR_GUARD = REPO / "plugins" / "git" / "hooks" / "pr-guard.py"
 
 # The harness resolves user-level paths at import, so point home at a sandbox first.
 HOME = tempfile.TemporaryDirectory()
@@ -1376,6 +1377,59 @@ class AgentRulesTest(unittest.TestCase):
 
     def test_push_named_in_a_commit_message_is_allowed(self):
         self.assert_allowed("rs-task-implementer", "git commit -F - <<'EOF'\nExplain git push\nEOF")
+
+
+class PullRequestGuardTest(unittest.TestCase):
+    BLOCKED = 2
+    FOOTER = "\N{ROBOT FACE} Generat" + "ed with an agent"
+
+    def call(self, tool, tool_input):
+        call = {"tool_name": tool, "tool_input": tool_input}
+        return subprocess.run([sys.executable, str(PR_GUARD)], input=json.dumps(call), capture_output=True, text=True)
+
+    def assert_blocked(self, result):
+        self.assertEqual(result.returncode, self.BLOCKED, result.stderr)
+        self.assertIn("no AI attribution", result.stderr)
+
+    def assert_allowed(self, result):
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def shell(self, command, tool="Bash"):
+        return self.call(tool, {"command": command})
+
+    def test_attribution_in_body_is_blocked(self):
+        self.assert_blocked(self.shell(f'gh pr create --title "Fix" --body "Done.\n\n{self.FOOTER}"'))
+
+    def test_attribution_in_heredoc_body_is_blocked(self):
+        self.assert_blocked(self.shell(f'gh pr create --title Fix --body "$(cat <<EOF\nDone.\n\n{self.FOOTER}\nEOF\n)"'))
+
+    def test_co_author_trailer_is_blocked(self):
+        self.assert_blocked(self.shell('gh pr edit 12 --body "Co-Authored-By: Agent <a@b.c>"'))
+
+    def test_options_before_the_subcommand_are_read(self):
+        self.assert_blocked(self.shell(f'gh -R o/r pr create --body "{self.FOOTER}"'))
+
+    def test_attribution_in_body_file_is_blocked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            body = Path(folder) / "body.md"
+            body.write_text(f"Done.\n\n{self.FOOTER}\n")
+            self.assert_blocked(self.shell(f"gh pr create --title Fix --body-file {body}"))
+            self.assert_blocked(self.shell(f"glab mr create -F {body}"))
+
+    def test_devin_shell_tool_is_checked(self):
+        self.assert_blocked(self.shell(f'gh pr create --body "{self.FOOTER}"', tool="exec"))
+
+    def test_pull_request_tool_is_checked(self):
+        self.assert_blocked(self.call("mcp__github__create_pull_request", {"title": "Fix", "body": self.FOOTER}))
+
+    def test_clean_pull_request_is_allowed(self):
+        self.assert_allowed(self.shell('gh pr create --title "Fix login" --body "Refresh failed on clock skew."'))
+        self.assert_allowed(self.call("mcp__github__create_pull_request", {"title": "Fix", "body": "Done."}))
+
+    def test_other_commands_are_allowed(self):
+        self.assert_allowed(self.shell(f'echo "{self.FOOTER}"'))
+        self.assert_allowed(self.shell(f'gh pr view 12 && echo "{self.FOOTER}"'))
+        self.assert_allowed(self.call("mcp__github__list_issues", {"body": self.FOOTER}))
 
 
 if __name__ == "__main__":

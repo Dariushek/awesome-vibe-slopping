@@ -1,7 +1,7 @@
 {
   "name": "git",
-  "version": "0.6.0",
-  "description": "Git conventions: commit-message and pull-request skills. Meant for global use.",
+  "version": "0.7.1",
+  "description": "Git conventions: commit-message and pull-request skills, hook refusing AI attribution in pull requests. Meant for global use.",
   "author": {
     "name": "Dariushek"
   }
