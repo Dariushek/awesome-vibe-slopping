@@ -26,7 +26,7 @@ bin/harness                       sync and validation
 | `communication` | How agents write and talk. Global, also outside code  |
 | `coding`        | General rules for working with code                   |
 | `engineering`   | Code quality, testing and local infrastructure rules  |
-| `git`           | `commit-message` skill. Meant for global use          |
+| `git`           | `commit-message`, `pull-request` skills. Global use   |
 | `git-hooks`     | `commit-msg` hook enforcing it. Needs `git`           |
 | `csharp`        | C# language rules                                     |
 | `sql`           | Connections, queries and paging for SQL databases, any stack |
@@ -51,6 +51,7 @@ Skills a user can call, as `/<name>` in Claude Code or by name in other agents.
 | Bundle | Command | Does |
 |--------|---------|------|
 | `git` | `/commit-message` | Write or fix a commit message |
+| `git` | `/pull-request` | Write or fix a pull request title and description |
 | `browser` | `/playwright` | Drive a real browser |
 | `architecture` | `/rs-architecture` | Define or document the architecture in ARCHITECTURE.md |
 | `architecture` | `/rs-architecture-decision` | Record an ADR |

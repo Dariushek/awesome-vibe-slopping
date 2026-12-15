@@ -25,7 +25,7 @@
     {
       "name": "git",
       "source": "./plugins/git",
-      "description": "Git conventions: commit-message skill. Meant for global use."
+      "description": "Git conventions: commit-message and pull-request skills. Meant for global use."
     },
     {
       "name": "git-hooks",
