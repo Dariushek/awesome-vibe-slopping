@@ -1,6 +1,15 @@
 {
   "PreToolUse": [
     {
+      "matcher": "^exec$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "sh \"${DEVIN_PROJECT_DIR:-.}/.devin/hooks/pr-guard\""
+        }
+      ]
+    },
+    {
       "matcher": "^(exec|edit|write|apply_patch|notebook_edit)$",
       "hooks": [
         {
