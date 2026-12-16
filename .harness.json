@@ -1,6 +1,6 @@
 {
   "source": "Dariushek/awesome-vibe-slopping",
-  "commit": "2fd278b",
+  "commit": "f5d6c12",
   "bundles": [
     "git-hooks",
     "validation"

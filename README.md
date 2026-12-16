@@ -27,7 +27,7 @@ bin/harness                       sync and validation
 | `coding`        | General rules for working with code                   |
 | `engineering`   | Code quality, testing and local infrastructure rules  |
 | `git`           | `commit-message`, `pull-request` skills. Global use   |
-| `git-hooks`     | `commit-msg` hook enforcing it. Needs `git`           |
+| `git-hooks`     | `commit-msg` hook enforcing it, `pr-guard` agent hook. Needs `git` |
 | `csharp`        | C# language rules                                     |
 | `sql`           | Connections, queries and paging for SQL databases, any stack |
 | `dotnet`        | Solution items for docs, pipelines and config, `solution-items` check |
@@ -141,7 +141,7 @@ A command can take only the changed files:
 |-------|-------------|----------------|
 | Build, analysis, tests | `pre-commit`, `pre-push` | With `--no-verify` |
 | Commit message format, no AI attribution | `commit-msg`, from the `git-hooks` bundle | With `--no-verify` |
-| No AI attribution in pull requests | An agent hook, from the `git` bundle | By a human, and by agents without tool hooks |
+| No AI attribution in pull requests | An agent hook, from the `git-hooks` bundle | By a human, and by agents without tool hooks |
 | Files outside projects shown in the .NET solution | `.githooks/solution-items`, from the `dotnet` bundle, as a `commit` command | With `--no-verify` |
 | Spec and plan structure | `.githooks/check-specs`, from the `development` bundle, as a `commit` command | With `--no-verify` |
 | `--no-verify`, changes to `core.hooksPath`, `.githooks/` or `.claude/hooks/`, taking the guard out of the agent settings | An agent hook, from the `validation` bundle | By a human, and by agents without tool hooks |

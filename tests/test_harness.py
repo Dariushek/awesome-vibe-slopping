@@ -26,7 +26,7 @@ AGENT_RULES = REPO / "plugins" / "development" / "hooks" / "agent-rules.py"
 COMMIT_MESSAGE = REPO / "plugins" / "git-hooks" / "githooks" / "commit-message"
 SOLUTION_ITEMS = REPO / "plugins" / "dotnet" / "githooks" / "solution-items"
 ANSIBLE_GUARD = REPO / "plugins" / "ansible" / "hooks" / "ansible-guard.py"
-PR_GUARD = REPO / "plugins" / "git" / "hooks" / "pr-guard.py"
+PR_GUARD = REPO / "plugins" / "git-hooks" / "hooks" / "pr-guard.py"
 
 # The harness resolves user-level paths at import, so point home at a sandbox first.
 HOME = tempfile.TemporaryDirectory()

@@ -25,12 +25,12 @@
     {
       "name": "git",
       "source": "./plugins/git",
-      "description": "Git conventions: commit-message and pull-request skills, hook refusing AI attribution in pull requests. Meant for global use."
+      "description": "Git conventions: commit-message and pull-request skills. Meant for global use."
     },
     {
       "name": "git-hooks",
       "source": "./plugins/git-hooks",
-      "description": "commit-msg hook that enforces the commit-message skill. Sync into projects that need enforcement."
+      "description": "commit-msg hook enforcing the commit-message skill, agent hook refusing AI attribution in pull requests. Sync into projects that need enforcement."
     },
     {
       "name": "csharp",
