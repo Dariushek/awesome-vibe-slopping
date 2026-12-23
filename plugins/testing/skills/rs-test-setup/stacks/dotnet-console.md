@@ -2,7 +2,7 @@
 
 Use the test framework the project has. For a new test project use TUnit.
 
-When `dotnet new list` shows the `RS console app tests` template, create the test project with it and skip to the first test: it brings the fixture below. Add the project with `dotnet sln add <project> --include-references false`.
+When `dotnet new list` shows the `RS console app tests` template, create the test project with it and skip to the first test: it brings the fixture below. Delete its placeholder test with the first real one. Add the project with `dotnet sln add <project> --include-references false`.
 
 The template needs a console app to test. When the solution has none yet and `dotnet new list` shows the `RS console app` template, create it with that one, never with the stock `console`: it starts on the generic host, with logs on stderr, Ctrl+C handling and exit codes. Pass `--cli` to parse arguments with System.CommandLine.
 
