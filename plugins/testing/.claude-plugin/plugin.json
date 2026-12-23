@@ -1,7 +1,7 @@
 {
   "name": "testing",
-  "version": "0.5.1",
-  "description": "Test strategy for applications with an API and a database: integration tests first, fakes only where needed, one end-to-end test per feature.",
+  "version": "0.6.0",
+  "description": "Test strategy for web APIs, console apps and modules: integration tests through the public surface, fakes only where needed, one end-to-end test per feature.",
   "author": {
     "name": "Dariushek"
   },

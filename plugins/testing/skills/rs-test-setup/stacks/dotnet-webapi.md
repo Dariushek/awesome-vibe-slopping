@@ -1,8 +1,8 @@
-# .NET recipe
+# .NET web API recipe
 
 Use the test framework the project has. For a new test project use TUnit.
 
-When the project uses containers and `dotnet new list` shows the `RS integration tests` template, create the test project with it and skip to the first test: it brings the container setup and the fixture below. Add the project with `dotnet sln add <project> --include-references false`.
+When the project uses containers and `dotnet new list` shows the `RS web API tests` template, create the test project with it and skip to the first test: it brings the container setup and the fixture below. Add the project with `dotnet sln add <project> --include-references false`.
 
 The template needs a web API project to test. When the solution has none yet and `dotnet new list` shows the `RS web API` template, create it with that one, never with the stock `webapi`: it starts empty, with problem details and a health endpoint.
 
@@ -11,7 +11,7 @@ The template needs a web API project to test. When the solution has none yet and
 | Part | Tool |
 |------|------|
 | App in-process | `WebApplicationFactory<Program>` from `Microsoft.AspNetCore.Mvc.Testing` |
-| Database in a container | Testcontainers, such as `Testcontainers.MsSql` or `Testcontainers.PostgreSql` |
+| Database in a container | Testcontainers, such as `Testcontainers.PostgreSql` or `Testcontainers.MsSql`, with the engine's ADO.NET driver |
 | In-memory provider | `Microsoft.EntityFrameworkCore.InMemory` |
 | End-to-end | `Microsoft.Playwright` |
 
@@ -20,16 +20,14 @@ The template needs a web API project to test. When the solution has none yet and
 ```csharp
 internal static class DatabaseSetup
 {
-    private static MsSqlContainer? container;
+    private static PostgreSqlContainer? container;
     private static string rootConnectionString = null!;
 
     [Before(Assembly)]
     public static async Task StartAsync()
     {
-        container = new MsSqlBuilder(Image)
-            .WithTmpfsMount("/var/opt/mssql/data")
-            .WithTmpfsMount("/var/opt/mssql/log")
-            .WithTmpfsMount("/var/opt/mssql/secrets")
+        container = new PostgreSqlBuilder(Image)
+            .WithTmpfsMount("/var/lib/postgresql")
             .Build();
 
         await container.StartAsync();
@@ -40,21 +38,27 @@ internal static class DatabaseSetup
     public static async Task StopAsync()
     {
         if (container is { })
+        {
             await container.DisposeAsync();
+        }
     }
 
-    public static string ConnectionStringFor(string databaseName)
+    public static async Task<string> CreateDatabaseAsync()
     {
-        return new SqlConnectionStringBuilder(rootConnectionString)
-        {
-            InitialCatalog = databaseName
-        }.ConnectionString;
+        var name = $"test_{Guid.NewGuid():N}";
+        await using var connection = new NpgsqlConnection(rootConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand($"CREATE DATABASE \"{name}\"", connection);
+        await command.ExecuteNonQueryAsync();
+
+        return new NpgsqlConnectionStringBuilder(rootConnectionString) { Database = name }.ConnectionString;
     }
 }
 ```
 
 - Pin the image tag. Mount the data directories of the engine on tmpfs.
 - One container per run, one database per test.
+- Create each test database over a connection, never through the shell of the container, so a container the tests did not start works the same.
 
 ## Long-lived container, optional
 
@@ -70,11 +74,11 @@ A script at the project root, `db-dev.sh`, with four commands:
 | `clean` | `down`, then `up`. The way to drop the test databases that pile up. |
 
 - Same image tag and the same tmpfs mounts as the container the tests start.
-- A container name unique to the project and a fixed host port that is no default of the engine, such as 14330 for SQL Server.
+- A container name unique to the project and a fixed host port that is no default of the engine, such as 15432 for PostgreSQL.
 - A password that is used nowhere else. It is committed, so it protects nothing.
 - An unknown command prints the usage and exits with 1.
 
-A check in the test setup, before the container starts:
+A check in `StartAsync`, before the container starts:
 
 ```csharp
 if (await IsReachableAsync(longLivedConnectionString))
@@ -87,42 +91,62 @@ if (await IsReachableAsync(longLivedConnectionString))
 - Try to open a connection with a timeout of one second. Any failure means not reachable.
 - When reachable, start no container. Otherwise start one as above, which is what CI gets.
 - Host, port and password in the setup match the script. Say so in a comment on both sides.
-- Create each test database over a connection, never through the shell of the container. The tests did not start this one.
 - The tests pass the same way with and without it. Nothing may require the script.
 
 ## Fixture, once per test
 
 ```csharp
-internal abstract class ApiFixture
+internal abstract class ApiFixture : IAsyncDisposable
 {
-    private WebApplicationFactory<Program> factory = null!;
+    private WebApplicationFactory<Program>? host;
+    private WebApplicationFactory<Program>? factory;
+
     protected HttpClient Client { get; private set; } = null!;
     protected FakeMailSender Mail { get; } = new();
 
     [Before(Test)]
-    public void SetUp()
+    public async Task SetUpAsync()
     {
-        var connectionString = DatabaseSetup.ConnectionStringFor($"test_{Guid.NewGuid():N}");
+        var connectionString = await DatabaseSetup.CreateDatabaseAsync();
 
-        factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.ConfigureServices(services =>
-            {
-                services.RemoveAll<DbContextOptions<AppDbContext>>();
-                services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
-                services.RemoveAll<IMailSender>();
-                services.AddSingleton<IMailSender>(Mail);
-            }));
+        host = new WebApplicationFactory<Program>();
+        factory = host.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("ConnectionStrings:Default", connectionString);
+            builder.ConfigureTestServices(ReplaceServices);
+        });
 
-        using var scope = factory.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
+        await PrepareDatabaseAsync(factory.Services);
         Client = factory.CreateClient();
     }
 
-    [After(Test)]
-    public void TearDown()
+    public async ValueTask DisposeAsync()
     {
-        Client.Dispose();
-        factory.Dispose();
+        // Set-up may have failed half way, so each part may be missing.
+        Client?.Dispose();
+        if (factory is { })
+        {
+            await factory.DisposeAsync();
+        }
+
+        if (host is { })
+        {
+            await host.DisposeAsync();
+        }
+
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void ReplaceServices(IServiceCollection services)
+    {
+        services.RemoveAll<IMailSender>();
+        services.AddSingleton<IMailSender>(Mail);
+    }
+
+    protected virtual async Task PrepareDatabaseAsync(IServiceProvider services)
+    {
+        await using var scope = services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
     }
 
     protected async Task<Guid> GivenRegisteredBookAsync(RegisterBook command)
@@ -135,7 +159,8 @@ internal abstract class ApiFixture
 }
 ```
 
-- When the project uses migrations, apply them instead of `EnsureCreated`, so the tests cover them.
+- Hand the database to the app as configuration, under the connection string name it reads. The app's own data registration stays under test, whatever the data access.
+- Apply the migrations when the project has them, so the tests cover them. Otherwise `EnsureCreatedAsync`.
 - Never drop the database after a test. The container goes away with the run; dropping is slow and flaky.
 - When there is no web host, build the same fixture on a `ServiceCollection` with the module's registration and call its public API.
 
@@ -159,9 +184,9 @@ internal class BookRentingTests : ApiFixture
 
 ## Without containers
 
-For a project that does not use containers. The fixture and the tests keep the shape above, only the database differs.
+For a project that does not use containers. The fixture and the tests keep the shape above, only the database differs. There is no connection string to hand over, so `ReplaceServices` swaps the registration.
 
-- EF Core: `UseInMemoryDatabase(name, root)`. Pass one shared `InMemoryDatabaseRoot` to every call, or scopes stop seeing each other's rows.
+- EF Core: remove the app's `DbContextOptions<AppDbContext>` and register `UseInMemoryDatabase(name, root)`. Pass one shared `InMemoryDatabaseRoot` to every call, or scopes stop seeing each other's rows.
 - Compute the database name in a variable before the options lambda. The lambda runs more than once, so an inline `Guid.NewGuid()` gives a different database each time.
 - The in-memory provider checks no constraints and runs no real SQL. Unique indexes, transactions and raw SQL stay untested. Name them under `## Testing` in AGENTS.md.
 - Plain SQL: a hand-written fake repository behind the repository interface, holding its rows in a dictionary. Register it as a singleton in place of the real one, so each test's app has its own store.
