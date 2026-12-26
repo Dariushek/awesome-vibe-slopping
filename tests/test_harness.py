@@ -36,7 +36,8 @@ os.environ["USERPROFILE"] = HOME.name
 os.environ.pop("APPDATA", None)
 
 # Git exports GIT_DIR and friends to hooks. Drop them, or the tests would act on this repo.
-for name in [n for n in os.environ if n.startswith("GIT_")]:
+# In CI the gate checks every file, so the tests say themselves when they are there.
+for name in [n for n in os.environ if n.startswith("GIT_") or n in ("CI", "TF_BUILD")]:
     del os.environ[name]
 
 
@@ -750,6 +751,34 @@ class ValidateHookTest(ProjectCase):
         result = self.validate(json.dumps({"commit": [self.echo("{changed:*.py}")]}))
 
         self.assertIn("got ['first.py']", result.stdout)
+
+    def test_changed_placeholder_gets_every_tracked_file_in_ci(self):
+        (self.project / "old.py").write_text("x")
+        self.commit_all()
+        (self.project / "built.py").write_text("x")
+
+        for stage in ("commit", "push"):
+            for variable in ("CI", "TF_BUILD"):
+                config = json.dumps({stage: [self.echo("{changed:*.py}")]})
+                result = self.validate(config, stage, {**os.environ, variable: "true"})
+                self.assertIn("got ['old.py']", result.stdout, f"{stage} {variable}")
+
+    def test_ci_variable_switched_off_is_no_ci(self):
+        (self.project / "old.py").write_text("x")
+        self.commit_all()
+        (self.project / "new.py").write_text("x")
+
+        config = json.dumps({"commit": [self.echo("{changed:*.py}")]})
+
+        self.assertIn("got ['new.py']", self.validate(config, env={**os.environ, "CI": "false"}).stdout)
+
+    def test_ci_runs_a_stage_that_passed_already(self):
+        config = json.dumps({"commit": [self.command(0)]})
+        self.validate(config)
+
+        result = self.validate(config, env={**os.environ, "CI": "true"})
+
+        self.assertIn("ran", result.stdout)
 
     def test_push_stage_gets_files_changed_since_the_upstream_branch(self):
         (self.project / "old.py").write_text("x")

@@ -20,8 +20,14 @@ CHANGED = re.compile(r"\{changed(?::([^}]*))?\}")
 CMD_VARIABLE = re.compile(r"%[^%]+%")
 PYTHON = "{python}"
 PUSH_BASES = ("@{upstream}", "origin/HEAD")
+CI_VARIABLES = ("CI", "TF_BUILD")  # Azure Pipelines sets only the second
+SWITCHED_OFF = ("", "0", "false")
 MAX_ARGUMENTS_LENGTH = 6000 if os.name == "nt" else 100000
 LISTED_FILES = 5
+
+
+def in_ci():
+    return any(os.environ.get(name, "").lower() not in SWITCHED_OFF for name in CI_VARIABLES)
 
 
 def git(root, *args, env=None):
@@ -53,7 +59,8 @@ def tree_hash(root):
 
 
 def fingerprint(root, commands):
-    tree = tree_hash(root)
+    """What passed: the tree and the commands. None when that cannot be told, and in CI, which trusts no earlier run."""
+    tree = None if in_ci() else tree_hash(root)
     if tree is None:
         return None
 
@@ -98,14 +105,16 @@ def base_commit(root, name):
 
 
 def changed_files(root, name):
-    """Files of the working tree that differ from the stage's base, deleted ones left out."""
-    untracked = file_list(root, "ls-files", "--others", "--exclude-standard") or []
-    base = base_commit(root, name)
-    tracked = file_list(root, "diff", "--name-only", "--diff-filter=d", base) if base else None
-    if tracked is None:
-        tracked = file_list(root, "ls-files", "--cached") or []
+    """Files of the working tree that differ from the stage's base. A checkout in CI differs from nothing, so there every tracked file counts."""
+    base = None if in_ci() else base_commit(root, name)
+    found = file_list(root, "diff", "--name-only", base) if base else None
+    if found is None:
+        found = file_list(root, "ls-files", "--cached") or []
 
-    return sorted(set(tracked) | set(untracked))
+    if not in_ci():
+        found += file_list(root, "ls-files", "--others", "--exclude-standard") or []
+
+    return sorted(name for name in set(found) if (root / name).is_file())
 
 
 def left_out(root):
@@ -200,7 +209,10 @@ def run_stage(root, name, commands, stamps):
                 print(f"validate: failed: {command}", file=sys.stderr)
                 return False
 
-    stamps[name] = fingerprint(root, commands)
+    passed = fingerprint(root, commands)
+    if passed:
+        stamps[name] = passed
+
     return True
 
 

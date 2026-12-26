@@ -133,7 +133,7 @@ A command can take only the changed files:
 }
 ```
 
-`{changed}` is replaced with every changed file, `{changed:<patterns>}` with those matching one of the comma-separated patterns. `commit` compares the working tree with `HEAD`, `push` with the upstream branch, or `origin/HEAD` when there is none. Deleted files are left out, untracked ones included. A command with no matching file is skipped, and a list too long for one command line is split over several runs. Use it for formatters and per-file linters; builds and tests stay whole.
+`{changed}` is replaced with every changed file, `{changed:<patterns>}` with those matching one of the comma-separated patterns. `commit` compares the working tree with `HEAD`, `push` with the upstream branch, or `origin/HEAD` when there is none. Deleted files are left out, untracked ones included. In CI, told by the `CI` or `TF_BUILD` variable, a checkout differs from nothing, so there it means every tracked file. A command with no matching file is skipped, and a list too long for one command line is split over several runs. Use it for formatters and per-file linters; builds and tests stay whole.
 
 `{python}` is replaced with the interpreter running the hook, so a script runs the same on every system: `{python} .githooks/check-specs {changed:docs/specs/*}`.
 
@@ -164,10 +164,10 @@ A minimal CI job, with the project's toolchain set up before the last step:
 ```yaml
 steps:
   - uses: actions/checkout@v7
-    with:
-      fetch-depth: 0
   - run: python3 .githooks/validate all
 ```
+
+CI runs every command: no pass is remembered there.
 
 Git hooks reach a project even when their bundle is installed globally, since a global install cannot deliver them.
 
