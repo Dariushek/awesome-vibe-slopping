@@ -43,6 +43,7 @@ bin/harness                       sync and validation
 | `notes-links`   | `rs-notes-links`: propose links from a new note to related notes |
 | `notes-recipes` | `rs-notes-recipe`: recipe link to a note with a dish photo. Needs `browser`, `notes-links` |
 | `notes-tech`    | `rs-notes-tech`: programming article to a note, reviewed against sources. Needs `notes-links`. Draft |
+| `notes-places`  | `rs-notes-place`: place link to an entry with a map link and website. Needs `browser` |
 
 ## Commands
 
@@ -72,6 +73,7 @@ Skills a user can call, as `/<name>` in Claude Code or by name in other agents.
 | `notes-links` | `/rs-notes-links` | Propose and add links to related notes |
 | `notes-recipes` | `/rs-notes-recipe` | Recipe link to a note with a dish photo |
 | `notes-tech` | `/rs-notes-tech` | Programming article to a note |
+| `notes-places` | `/rs-notes-place` | Place link to an entry in its category note |
 
 Agents in `development` are dispatched by these skills, not called directly.
 

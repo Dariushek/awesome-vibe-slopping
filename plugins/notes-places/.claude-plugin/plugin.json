@@ -1,0 +1,11 @@
+{
+  "name": "notes-places",
+  "version": "0.1.0",
+  "description": "Places to visit from links: name, map link and website, added to the note of the category the user names.",
+  "author": {
+    "name": "Dariushek"
+  },
+  "dependencies": [
+    "browser"
+  ]
+}
