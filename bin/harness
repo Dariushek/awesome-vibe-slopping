@@ -777,8 +777,8 @@ def cmd_global(args):
         print(f"{'Would write' if Run.dry else 'Wrote'} {', '.join(bundles)} into {agent_dir / filename}")
 
     files = write_files(Path.home(), plan_global_files(bundles), lock.get("files", {}), overwrite_policy(args))
-    for rel in sorted({str(Path(rel).parents[-3]) for rel in files}):
-        print(f"{'Would install' if Run.dry else 'Installed'} into {Path.home() / rel}")
+    for folder in sorted({Path(*Path(rel).parts[:2]) for rel in files}):
+        print(f"{'Would install' if Run.dry else 'Installed'} into {Path.home() / folder}")
 
     write_json(GLOBAL_LOCK, {
         "source": GITHUB_REPO,
