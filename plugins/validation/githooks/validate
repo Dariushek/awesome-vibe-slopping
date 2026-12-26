@@ -192,12 +192,19 @@ def expand(command, files):
     return [CHANGED.sub(lambda match: quote(matching(files, match.group(1))), command)]
 
 
+def command_environment(root):
+    """Git exports GIT_DIR and friends to its hooks. A command working on another repository must not inherit them."""
+    exported = git(root, "rev-parse", "--local-env-vars").stdout.split()
+    return {name: value for name, value in os.environ.items() if name not in exported}
+
+
 def run_stage(root, name, commands, stamps):
     if stamps.get(name) and stamps.get(name) == fingerprint(root, commands):
         print(f"validate {name}: passed on this tree already, skipped", flush=True)
         return True
 
     files = changed_files(root, name) if any(CHANGED.search(c) for c in commands) else []
+    environment = command_environment(root)
     for command in commands:
         lines = expand(command, files)
         if not lines:
@@ -205,7 +212,7 @@ def run_stage(root, name, commands, stamps):
 
         for line in lines:
             print(f"validate {name}: {line}", flush=True)
-            if subprocess.run(line, shell=True, cwd=root).returncode != 0:
+            if subprocess.run(line, shell=True, cwd=root, env=environment).returncode != 0:
                 print(f"validate: failed: {command}", file=sys.stderr)
                 return False
 

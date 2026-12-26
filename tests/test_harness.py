@@ -794,6 +794,45 @@ class ValidateHookTest(ProjectCase):
         self.assertIn("got ['pending.py', 'pushed.py']", result.stdout)
 
 
+class GitHooksTest(ProjectCase):
+    """The gate as git runs it, from a synced project."""
+
+    def setUp(self):
+        super().setUp()
+        self.repository = self.project / "app"
+        self.repository.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "t")
+        self.git("config", "user.email", "t@t")
+        run("sync", str(self.repository), "validation", "--targets", "agents")
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git", *args], cwd=cwd or self.repository, capture_output=True, text=True)
+
+    def commit(self, config, cwd=None):
+        """Commit a gate config, which runs it."""
+        folder = cwd or self.repository
+        (folder / ".agents").mkdir(exist_ok=True)
+        (folder / ".agents/validation.json").write_text(json.dumps(config))
+        self.git("add", "-A", cwd=folder)
+        return self.git("commit", "-m", "x", cwd=folder)
+
+    def python(self, code):
+        return f'"{sys.executable}" -c "{code}"'
+
+    def test_commands_run_from_a_worktree_can_work_on_another_repository(self):
+        other = self.project / "other"
+        other.mkdir()
+        git(other, "init", "-q")
+        self.assertEqual(self.commit({"commit": []}).returncode, 0)
+        self.git("worktree", "add", "-q", "../tree", "-b", "feat")
+
+        result = self.commit({"commit": [f'git -C "{other.as_posix()}" rev-parse --absolute-git-dir']}, self.project / "tree")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"\n{other.as_posix()}/.git\n", result.stderr.replace("\r", ""))
+
+
 class ExpandTest(unittest.TestCase):
     def test_long_file_list_is_split_over_several_runs(self):
         limit = validate.MAX_ARGUMENTS_LENGTH
