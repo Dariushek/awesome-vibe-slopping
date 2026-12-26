@@ -1,6 +1,6 @@
 {
   "name": "notes-places",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Places to visit from links: name, short description, map link and website, added to the note of the category the user names.",
   "author": {
     "name": "Dariushek"

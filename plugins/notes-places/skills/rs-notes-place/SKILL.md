@@ -23,7 +23,7 @@ The user names the category, and it picks the note. Match loosely: a synonym or 
    - **Website:** the place's own site. Without one, its own social profile, such as the account tagged in the reel. Skip it when there is neither.
 4. **Duplicates.** Search the vault for the name. When the place is already there, say where and stop.
 5. **Description.** One short sentence in the note language: what the place is and why it is worth a visit. Facts from the source and the lookup only, no praise.
-6. **Note.** Append the entry to the category note in the format below. Follow the note's existing entries where they differ, such as the heading level.
+6. **Note.** Append the entry to the category note in the format below. Follow the note's existing entries where they differ, such as the heading level. When the note groups entries into sections, such as city districts, put the entry at the end of the section the address falls in. When none fits, ask.
 7. **Report.** Name the note and the entry, and say what you could not find. Commit only when asked.
 
 ## Entry format
