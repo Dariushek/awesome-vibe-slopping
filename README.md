@@ -123,7 +123,7 @@ The `validation` bundle syncs `.githooks/` and sets `core.hooksPath` to it, unle
 }
 ```
 
-`pre-commit` runs `commit`, `pre-push` runs `push`, `.githooks/validate all` runs both. The first failure stops the commit or push. A stage that already passed on the same working tree is skipped, so a gate run right before the commit is not repeated by the hook. The commands check the whole working tree, so `commit` warns when the commit leaves out changed files.
+`pre-commit` runs `commit`, `pre-push` runs `push`, `.githooks/validate all` runs both. The first failure stops the commit or push. A stage that already passed on the same working tree is skipped, so a gate run right before the commit is not repeated by the hook. Files that change while it runs count as not checked. The commands check the whole working tree, so `commit` warns when the commit leaves out changed files.
 
 A command can take only the changed files:
 
@@ -134,6 +134,21 @@ A command can take only the changed files:
 ```
 
 `{changed}` is replaced with every changed file, `{changed:<patterns>}` with those matching one of the comma-separated patterns. `commit` compares the working tree with `HEAD`, `push` with the upstream branch, or `origin/HEAD` when there is none. Deleted files are left out, untracked ones included. In CI, told by the `CI` or `TF_BUILD` variable, a checkout differs from nothing, so there it means every tracked file. A command with no matching file is skipped, and a list too long for one command line is split over several runs. Use it for formatters and per-file linters; builds and tests stay whole.
+
+A pattern after `!` leaves files out: `{changed:*.cs,!*.g.cs}`. `*` also spans folders.
+
+A command can name the files it depends on, so a commit of docs runs no build and no tests:
+
+```json
+{
+  "commit": [
+    {"command": "dotnet build -warnaserror", "paths": ["!docs/*", "!*.md"]},
+    {"command": "dotnet test --no-build", "paths": ["!docs/*", "!*.md"]}
+  ]
+}
+```
+
+The command is skipped while the files matching `paths` are the same as when it last passed. Only patterns after `!` mean everything else. Prefer them: a file you forget then costs a run, not a missed failure. A path that matches no file is refused as a typo. Commands with the same `paths` are skipped or run together, so give a build and the tests using its output the same ones.
 
 `{python}` is replaced with the interpreter running the hook, so a script runs the same on every system: `{python} .githooks/check-specs {changed:docs/specs/*}`.
 

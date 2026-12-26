@@ -673,7 +673,89 @@ class ValidateHookTest(ProjectCase):
         result = self.validate('{"commit": "true"}')
 
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("must be a list of command strings", result.stderr)
+        self.assertIn("must be a list of commands", result.stderr)
+
+    def test_command_entry_with_an_unknown_field_is_refused(self):
+        result = self.validate(json.dumps({"commit": [{"command": "true", "path": ["src/*"]}]}))
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must be a list of commands", result.stderr)
+
+    def write(self, name, text):
+        path = self.project / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text)
+
+    def say(self, word):
+        return f'"{sys.executable}" -c "print(\'{word}\')"'
+
+    def fail_until(self, name):
+        """A command that passes only once the file is there."""
+        return f'"{sys.executable}" -c "import os, sys; print(\'looked\'); sys.exit(not os.path.exists(\'{name}\'))"'
+
+    def test_command_is_skipped_while_its_paths_are_the_same(self):
+        self.write("src/app.py", "x")
+        config = json.dumps({"commit": [{"command": self.say("tested"), "paths": ["src/*"]}, self.say("linted")]})
+        self.assertIn("\ntested\n", self.validate(config).stdout)
+
+        self.write("docs/a.md", "x")
+        after_docs = self.validate(config)
+        self.write("src/app.py", "y")
+        after_code = self.validate(config)
+
+        self.assertNotIn("\ntested\n", after_docs.stdout)
+        self.assertIn("linted\n", after_docs.stdout)
+        self.assertIn("\ntested\n", after_code.stdout)
+
+    def test_paths_may_name_what_does_not_matter(self):
+        self.write("src/app.py", "x")
+        config = json.dumps({"commit": [{"command": self.say("tested"), "paths": ["!docs/*", "!*.md"]}]})
+        self.validate(config)
+
+        self.write("docs/a.txt", "x")
+        self.write("README.md", "x")
+        self.assertIn("skipped", self.validate(config).stdout)
+
+        self.write("new.txt", "x")
+        self.assertIn("\ntested\n", self.validate(config).stdout)
+
+    def test_commands_sharing_their_paths_run_again_together(self):
+        self.write("src/app.py", "x")
+        shared = [{"command": c, "paths": ["src/*"]} for c in (self.say("built"), self.fail_until("database"))]
+        self.assertEqual(self.validate(json.dumps({"commit": shared})).returncode, 1)
+
+        self.write("database", "")
+        result = self.validate(json.dumps({"commit": shared}))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("\nbuilt\n", result.stdout)
+
+    def test_command_that_passed_is_not_repeated_after_another_failed(self):
+        self.write("src/app.py", "x")
+        config = json.dumps({"commit": [{"command": self.say("tested"), "paths": ["src/*"]}, self.fail_until("fixed")]})
+        self.assertEqual(self.validate(config).returncode, 1)
+
+        self.write("fixed", "")
+        result = self.validate(config)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("\ntested\n", result.stdout)
+        self.assertIn("looked\n", result.stdout)
+
+    def test_path_matching_no_file_is_refused(self):
+        result = self.validate(json.dumps({"commit": [{"command": self.say("tested"), "paths": ["scr/*", "!docs/*"]}]}))
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("paths scr/* matches no file", result.stderr)
+
+    def test_file_changed_during_the_checks_is_checked_next_time(self):
+        config = json.dumps({"commit": [f'"{sys.executable}" -c "open(\'report.txt\', \'w\').close(); print(\'ran\')"']})
+
+        first, second, third = (self.validate(config) for _ in range(3))
+
+        self.assertIn("not checked yet: report.txt", first.stderr)
+        self.assertIn("ran\n", second.stdout)
+        self.assertIn("skipped", third.stdout)
 
     def test_invalid_json_is_refused(self):
         result = self.validate("{")
@@ -820,6 +902,17 @@ class GitHooksTest(ProjectCase):
     def python(self, code):
         return f'"{sys.executable}" -c "{code}"'
 
+    def test_commit_of_docs_alone_runs_no_tests(self):
+        config = {"commit": [{"command": self.python("print('tested')"), "paths": ["!docs/*"]}]}
+        (self.repository / "docs").mkdir()
+        self.assertIn("\ntested\n", self.commit(config).stderr.replace("\r", ""))
+
+        (self.repository / "docs/a.md").write_text("x")
+        result = self.commit(config)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("\ntested\n", result.stderr.replace("\r", ""))
+
     def test_commands_run_from_a_worktree_can_work_on_another_repository(self):
         other = self.project / "other"
         other.mkdir()
@@ -845,11 +938,19 @@ class ExpandTest(unittest.TestCase):
 
         self.assertEqual(lines, [f"lint {validate.quote([name])}" for name in files])
 
+    def test_pattern_after_an_exclamation_mark_leaves_files_out(self):
+        files = ["a.py", "a.g.py", "b.css"]
+
+        self.assertEqual(validate.matching(files, "*.py, !*.g.py"), ["a.py"])
+        self.assertEqual(validate.matching(files, "!*.py"), ["b.css"])
+        self.assertEqual(validate.matching(files, ""), files)
+
     def test_each_placeholder_gets_its_own_files(self):
         lines = validate.expand("lint {changed:*.py} --css {changed:*.css,*.scss}", ["a.py", "b.css", "c.scss"])
 
         python, styles = validate.quote(["a.py"]), validate.quote(["b.css", "c.scss"])
         self.assertEqual(lines, [f"lint {python} --css {styles}"])
+        self.assertEqual(validate.expand("a {changed} b {changed:*.py}", ["a.py", "b.css"]), [f"a {validate.quote(['a.py', 'b.css'])} b {python}"])
 
     def test_posix_shell_gets_a_name_with_a_space_as_one_argument(self):
         self.assertEqual(validate.quote(["my file.py", "a.py"], windows=False), "'my file.py' a.py")

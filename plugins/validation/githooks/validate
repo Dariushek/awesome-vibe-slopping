@@ -12,9 +12,12 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 CONFIG = Path(".agents") / "validation.json"
 STAGES = ("commit", "push")
+COMMAND, PATHS = "command", "paths"
+EXAMPLE = '{"command": "dotnet test", "paths": ["src/*", "!*.md"]}'
 STAMP_FILE = "harness-validated.json"
 CHANGED = re.compile(r"\{changed(?::([^}]*))?\}")
 CMD_VARIABLE = re.compile(r"%[^%]+%")
@@ -24,6 +27,13 @@ CI_VARIABLES = ("CI", "TF_BUILD")  # Azure Pipelines sets only the second
 SWITCHED_OFF = ("", "0", "false")
 MAX_ARGUMENTS_LENGTH = 6000 if os.name == "nt" else 100000
 LISTED_FILES = 5
+
+
+class Check(NamedTuple):
+    """A command of a stage, skipped while the files it depends on are the same as when it last passed."""
+
+    command: str
+    paths: tuple = ()  # patterns of those files, none means every file
 
 
 def in_ci():
@@ -58,13 +68,19 @@ def tree_hash(root):
         return result.stdout.strip() if result.returncode == 0 else None
 
 
-def fingerprint(root, commands):
-    """What passed: the tree and the commands. None when that cannot be told, and in CI, which trusts no earlier run."""
-    tree = None if in_ci() else tree_hash(root)
-    if tree is None:
-        return None
+def fingerprints(root, checks, tree):
+    """A hash of the checks that share their paths and of the files they depend on, by those paths."""
+    entries = file_list(root, "ls-tree", "-r", tree) if tree else None
+    if entries is None:
+        return {}
 
-    return hashlib.sha256(f"{tree}\n{json.dumps(commands)}".encode()).hexdigest()
+    found = {}
+    for paths in dict.fromkeys(check.paths for check in checks):
+        commands = [check.command for check in checks if check.paths == paths]
+        files = [entry for entry in entries if matches(entry.partition("\t")[2], paths)]
+        found[paths] = hashlib.sha256(json.dumps([commands, paths, files]).encode()).hexdigest()
+
+    return found
 
 
 def stamp_path(root):
@@ -81,7 +97,7 @@ def read_stamps(path):
 
 def file_list(root, *args):
     """Git prints paths as UTF-8 on every system, so never decode them with the locale's encoding."""
-    result = subprocess.run(["git", *args, "-z"], cwd=root, capture_output=True)
+    result = subprocess.run(["git", args[0], "-z", *args[1:]], cwd=root, capture_output=True)
     if result.returncode != 0:
         return None
 
@@ -114,7 +130,7 @@ def changed_files(root, name):
     if not in_ci():
         found += file_list(root, "ls-files", "--others", "--exclude-standard") or []
 
-    return sorted(name for name in set(found) if (root / name).is_file())
+    return sorted(file for file in set(found) if (root / file).is_file())
 
 
 def left_out(root):
@@ -129,22 +145,37 @@ def left_out(root):
 
 def warn_left_out(root):
     files = left_out(root)
-    if not files:
-        return
+    if files:
+        print(
+            f"validate commit: warning: checks run on the working tree, but the commit leaves out "
+            f"{len(files)} changed files: {shortened(files)}",
+            file=sys.stderr, flush=True,
+        )
 
-    shown = ", ".join(files[:LISTED_FILES]) + (", ..." if len(files) > LISTED_FILES else "")
-    print(
-        f"validate commit: warning: checks run on the working tree, but the commit leaves out "
-        f"{len(files)} changed files: {shown}",
-        file=sys.stderr, flush=True,
-    )
+
+def shortened(files):
+    return ", ".join(files[:LISTED_FILES]) + (", ..." if len(files) > LISTED_FILES else "")
+
+
+def matches(name, patterns):
+    """Whether a file matches a pattern and none that starts with `!`. With only such ones, every other file matches."""
+    wanted = [pattern for pattern in patterns if pattern[:1] != "!"]
+    unwanted = [pattern[1:] for pattern in patterns if pattern[:1] == "!"]
+    found = not wanted or any(fnmatch.fnmatch(name, pattern) for pattern in wanted)
+    return found and not any(fnmatch.fnmatch(name, pattern) for pattern in unwanted)
 
 
 def matching(files, patterns):
-    if not patterns:
-        return files
+    listed = [pattern.strip() for pattern in (patterns or "").split(",") if pattern.strip()]
+    return [name for name in files if matches(name, listed)]
 
-    return [f for f in files if any(fnmatch.fnmatch(f, p.strip()) for p in patterns.split(","))]
+
+def refuse_unmatched_paths(root, checks):
+    """A misspelled path would skip its check forever."""
+    files = file_list(root, "ls-files", "--cached", "--others", "--exclude-standard") or []
+    for pattern in dict.fromkeys(pattern for check in checks for pattern in check.paths):
+        if pattern[:1] != "!" and not matching(files, pattern):
+            sys.exit(f"validate: {CONFIG}: {PATHS} {pattern} matches no file")
 
 
 def quote(files, windows=os.name == "nt"):
@@ -198,29 +229,50 @@ def command_environment(root):
     return {name: value for name, value in os.environ.items() if name not in exported}
 
 
-def run_stage(root, name, commands, stamps):
-    if stamps.get(name) and stamps.get(name) == fingerprint(root, commands):
-        print(f"validate {name}: passed on this tree already, skipped", flush=True)
-        return True
+def run_command(root, name, command, files, environment):
+    lines = expand(command, files)
+    if not lines:
+        print(f"validate {name}: no changed files, skipped: {command}", flush=True)
 
-    files = changed_files(root, name) if any(CHANGED.search(c) for c in commands) else []
-    environment = command_environment(root)
-    for command in commands:
-        lines = expand(command, files)
-        if not lines:
-            print(f"validate {name}: no changed files, skipped: {command}", flush=True)
-
-        for line in lines:
-            print(f"validate {name}: {line}", flush=True)
-            if subprocess.run(line, shell=True, cwd=root, env=environment).returncode != 0:
-                print(f"validate: failed: {command}", file=sys.stderr)
-                return False
-
-    passed = fingerprint(root, commands)
-    if passed:
-        stamps[name] = passed
+    for line in lines:
+        print(f"validate {name}: {line}", flush=True)
+        if subprocess.run(line, shell=True, cwd=root, env=environment).returncode != 0:
+            print(f"validate: failed: {command}", file=sys.stderr)
+            return False
 
     return True
+
+
+def run_stage(root, name, checks, stamps):
+    """Run the checks up to the first that fails. Those sharing their paths are skipped together or run together."""
+    refuse_unmatched_paths(root, checks)
+    # CI trusts no earlier run, a self-hosted runner could still hold one.
+    tree = None if in_ci() else tree_hash(root)
+    before = fingerprints(root, checks, tree)
+    passed = {paths for paths, value in before.items() if value in stamps.get(name, ())}
+    if before and passed == before.keys():
+        print(f"validate {name}: passed on these files already, skipped", flush=True)
+        return True
+
+    files = changed_files(root, name) if any(CHANGED.search(check.command) for check in checks) else []
+    environment = command_environment(root)
+    unfinished = set()
+    for index, check in enumerate(checks):
+        if check.paths in passed:
+            print(f"validate {name}: passed on its files already, skipped: {check.command}", flush=True)
+        elif not run_command(root, name, check.command, files, environment):
+            unfinished = {left.paths for left in checks[index:]} - passed
+            break
+
+    # Files that changed meanwhile, by a check or by hand, may not have been checked.
+    later = tree_hash(root) if tree else None
+    if later != tree:
+        changed = file_list(root, "diff-tree", "-r", "--name-only", tree, later) if later else []
+        print(f"validate {name}: changed during the checks, so not checked yet: {shortened(changed)}", file=sys.stderr)
+
+    after = fingerprints(root, checks, later)
+    stamps[name] = [value for paths, value in before.items() if paths not in unfinished and after.get(paths) == value]
+    return not unfinished
 
 
 def load_config(path):
@@ -232,12 +284,26 @@ def load_config(path):
     if not isinstance(config, dict):
         sys.exit(f"validate: {CONFIG}: must be an object")
 
-    for name in STAGES:
-        commands = config.get(name, [])
-        if not isinstance(commands, list) or not all(isinstance(c, str) for c in commands):
-            sys.exit(f"validate: {CONFIG}: {name} must be a list of command strings")
+    return {name: read_checks(name, config.get(name, [])) for name in STAGES}
 
-    return config
+
+def read_checks(name, entries):
+    checks = [read_check(entry) for entry in entries] if isinstance(entries, list) else [None]
+    if None in checks:
+        sys.exit(f"validate: {CONFIG}: {name} must be a list of commands, each a string or {EXAMPLE}")
+
+    return checks
+
+
+def read_check(entry):
+    """A command, alone or with the paths it depends on. None for anything else."""
+    fields = {COMMAND: entry} if isinstance(entry, str) else entry
+    if not isinstance(fields, dict) or not fields.keys() <= {COMMAND, PATHS}:
+        return None
+
+    command, paths = fields.get(COMMAND), fields.get(PATHS, [])
+    valid = isinstance(command, str) and isinstance(paths, list) and all(isinstance(path, str) for path in paths)
+    return Check(command, tuple(paths)) if valid else None
 
 
 def main():
@@ -259,15 +325,15 @@ def main():
     stamp_file = stamp_path(root)
     stamps = read_stamps(stamp_file)
     for name in STAGES if stage == "all" else (stage,):
-        commands = config.get(name, [])
-        if not commands:
+        checks = config[name]
+        if not checks:
             continue
 
         if name == "commit":
             warn_left_out(root)
 
-        passed = run_stage(root, name, commands, stamps)
-        if stamp_file and stamps.get(name):
+        passed = run_stage(root, name, checks, stamps)
+        if stamp_file:
             stamp_file.write_text(json.dumps(stamps), encoding="utf-8")
 
         if not passed:

@@ -61,11 +61,17 @@ def quote(names, windows=os.name == "nt"):
     return shlex.join(names)
 
 
-def matching(files, patterns):
-    if not patterns:
-        return files
+def matches(name, patterns):
+    """Whether a file matches a pattern and none that starts with `!`. With only such ones, every other file matches."""
+    wanted = [pattern for pattern in patterns if pattern[:1] != "!"]
+    unwanted = [pattern[1:] for pattern in patterns if pattern[:1] == "!"]
+    found = not wanted or any(fnmatch.fnmatch(name, pattern) for pattern in wanted)
+    return found and not any(fnmatch.fnmatch(name, pattern) for pattern in unwanted)
 
-    return [f for f in files if any(fnmatch.fnmatch(f, p.strip()) for p in patterns.split(","))]
+
+def matching(files, patterns):
+    listed = [pattern.strip() for pattern in (patterns or "").split(",") if pattern.strip()]
+    return [name for name in files if matches(name, listed)]
 
 
 def expand(command, files):
