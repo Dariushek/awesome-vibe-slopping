@@ -168,7 +168,9 @@ The command is skipped while the files matching `paths` are the same as when it 
 | Applying a playbook or a changing ad hoc command, which asks the user; opening the vault, which is refused | An agent hook, from the `ansible` bundle | By agents without tool hooks |
 | Removing or changing a command in `.agents/validation.json` | The agent hook from the `validation` bundle, which asks the user | By a human, and by agents without tool hooks |
 | Any change to the commands in `.agents/after-edit.json` | The agent hook from the `validation` bundle, which asks the user | By a human, and by agents without tool hooks |
-| All of the above | CI running `.githooks/validate all` | No |
+| Every command in `.agents/validation.json` | CI running `.githooks/validate all` | No |
+
+CI checks neither commit messages nor pull request texts nor edited hooks.
 
 Devin Desktop and Devin CLI share one engine and get the guard through the `devin` target. Devin cannot ask the user from a hook, so a change that needs approval is refused there with a request to ask. Hooks do not run while a workspace is in Restricted Mode. The Hooks tab of the Customize page in Devin Desktop, or `/hooks` in the CLI, shows whether the guard is loaded. The subagent rules need the caller's name, which only Claude Code passes.
 
