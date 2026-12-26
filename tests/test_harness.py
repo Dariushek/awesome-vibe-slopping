@@ -440,10 +440,13 @@ class SyncTest(ProjectCase):
         with (self.project / "AGENTS.md").open("a") as rules:
             rules.write("x" * 32 * 1024)
 
+        # It leaves the file as it is, so it cannot tell the size after a sync.
+        dry, _ = run("sync", str(self.project), "--dry-run")
         synced, _ = run("sync", str(self.project))
         status, _ = run("status", str(self.project))
 
-        self.assertNotIn("Codex", small)
+        for out in (small, dry):
+            self.assertNotIn("Codex", out)
         for out in (synced, status):
             self.assertIn("Codex reads only 32768", out)
 
