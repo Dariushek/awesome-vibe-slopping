@@ -110,7 +110,7 @@
     {
       "name": "notes-places",
       "source": "./plugins/notes-places",
-      "description": "Places to visit from links: name, map link and website, added to the note of the category the user names."
+      "description": "Places to visit from links: name, short description, map link and website, added to the note of the category the user names."
     }
   ]
 }

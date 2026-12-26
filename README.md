@@ -43,7 +43,7 @@ bin/harness                       sync and validation
 | `notes-links`   | `rs-notes-links`: propose links from a new note to related notes |
 | `notes-recipes` | `rs-notes-recipe`: recipe link to a note with a dish photo. Needs `browser`, `notes-links` |
 | `notes-tech`    | `rs-notes-tech`: programming article to a note, reviewed against sources. Needs `notes-links`. Draft |
-| `notes-places`  | `rs-notes-place`: place link to an entry with a map link and website. Needs `browser` |
+| `notes-places`  | `rs-notes-place`: place link to an entry with a description, map link and website. Needs `browser` |
 
 ## Commands
 
