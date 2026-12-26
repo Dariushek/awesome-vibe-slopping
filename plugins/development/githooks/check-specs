@@ -24,7 +24,8 @@ TASK_STATUSES = ("todo", "in-progress", "verify", "done", "blocked")
 STARTED = ("in-progress", "verify", "done")
 FINISHED = ("verify", "done")
 MODELS = ("small", "medium", "high")
-REQUIRED_FIELDS = ("Goal", "Files", "Model")
+MODEL = "Model"
+REQUIRED_FIELDS = ("Goal", "Files", MODEL)
 
 HEADER_FIELD = re.compile(r"^- (\w[\w ]*):[ \t]*(.*)$", re.MULTILINE)
 SCENARIO = re.compile(r"^### (S\d+)\.", re.MULTILINE)
@@ -37,6 +38,7 @@ TASK_SECTION = re.compile(r"^## (T\d+)\.", re.MULTILINE)
 TASKS_SECTION = re.compile(r"^## (Tasks)\s*$", re.MULTILINE)
 SECTION = re.compile(r"^## ", re.MULTILINE)
 TASK_ID = re.compile(r"\bT\d+\b")
+BRANCH = re.compile(r"\S+")
 COVERED = {"Scenarios": re.compile(r"\bS\d+\b"), "Requirements": re.compile(r"\bN\d+\b"), "Checks": re.compile(r"\bC\d+\b")}
 
 
@@ -135,9 +137,11 @@ def table_problems(tasks):
     return problems
 
 
-def section_problems(name, fields):
-    problems = [f"{name} has no {field}" for field in REQUIRED_FIELDS if not fields.get(field)]
-    if fields.get("Model") and fields["Model"] not in MODELS:
+def section_problems(name, fields, finished):
+    """Problems of a task's fields. A finished task needs no model anymore, so an old plan may name any."""
+    required = [field for field in REQUIRED_FIELDS if not (finished and field == MODEL)]
+    problems = [f"{name} has no {field}" for field in required if not fields.get(field)]
+    if fields.get(MODEL) not in (None, "", *MODELS) and not finished:
         problems.append(f"{name}: Model must be {', '.join(MODELS[:-1])} or {MODELS[-1]}")
 
     return problems
@@ -173,8 +177,13 @@ def check_plan(text, spec_text, spec_status, spec_ids):
     problems += [f"{name} is in the table but has no section" for name in tasks if name not in sections]
     problems += [f"{name} has a section but is not in the table" for name in sections if name not in tasks]
     problems += table_problems(tasks)
+    statuses = {name: status for name, (_, status) in tasks.items()}
     for name, fields in sections.items():
-        problems += section_problems(name, fields)
+        problems += section_problems(name, fields, statuses.get(name) in FINISHED)
+
+    left = [name for name, status in statuses.items() if status not in FINISHED]
+    if left and not BRANCH.fullmatch(header(text).get("Branch", "")):
+        problems.append("Branch must name the one branch its remaining tasks go to")
 
     if status == APPROVED:
         if spec_status != APPROVED:

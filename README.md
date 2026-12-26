@@ -14,6 +14,7 @@ plugins/<bundle>/                 one reusable unit, also a Claude Code plugin
   githooks/<hook>                 git hooks, synced to .githooks/ in every target
   hooks/hooks.json + scripts      agent hooks for Claude Code
   hooks/devin.json                the same hooks for Devin, optional
+  validation.json                 gate commands its checks need, sync warns when the project lacks one
   .mcp.json                       Claude Code only, plugin delivery only
 .claude-plugin/marketplace.json   lists every bundle
 bin/harness                       sync and validation

@@ -399,6 +399,20 @@ class SyncTest(ProjectCase):
 
         self.assertIn("up to date", out)
 
+    def test_check_the_projects_gate_does_not_run_is_named(self):
+        gate = self.project / ".agents/validation.json"
+        gate.parent.mkdir()
+        gate.write_text('{"commit": ["build"]}')
+
+        synced, _ = run("sync", str(self.project), "development")
+        status, _ = run("status", str(self.project))
+        gate.write_text('{"commit": ["build", {"command": "python3 .githooks/check-specs"}]}')
+        wired, _ = run("status", str(self.project))
+
+        for out in (synced, status):
+            self.assertIn("lacks a commit command of development: {python} .githooks/check-specs", out)
+        self.assertNotIn("warning", wired)
+
     def test_bytecode_caches_next_to_the_hooks_are_not_synced(self):
         cache = harness.PLUGINS_DIR / "validation" / "githooks" / "__pycache__"
         cache.mkdir(exist_ok=True)
@@ -1786,6 +1800,18 @@ class CheckSpecsTest(ProjectCase):
 
     def test_task_without_files_is_refused(self):
         self.assert_refused(self.check(plan=PLAN.replace("- Files: src/invoice.py\n", "")), "T2 has no Files")
+
+    def test_finished_task_may_name_a_model_of_its_time(self):
+        result = self.check(plan=PLAN.replace("- Model: high", "- Model: default"))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_plan_with_tasks_left_names_one_branch(self):
+        plan = PLAN.replace("feat/place-order", "feat/a; round 2: feat/b")
+
+        self.assert_refused(self.check(plan=plan), "Branch must name the one branch")
+        finished = self.check(plan=plan.replace("| todo |", "| done |"))
+        self.assertEqual(finished.returncode, 0, finished.stderr)
 
     def test_task_with_an_unknown_model_is_refused(self):
         self.assert_refused(self.check(plan=PLAN.replace("- Model: small", "- Model: tiny")), "Model")

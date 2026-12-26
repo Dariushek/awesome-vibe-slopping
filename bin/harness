@@ -36,6 +36,10 @@ GLOBAL_LOCK = CONFIG_DIR / "global.json"
 PROJECTS_FILE = CONFIG_DIR / "projects.json"
 
 CLAUDE_KINDS = ("skills", "agents", "commands")
+# In a bundle: the gate commands its checks need. In a project: the ones it runs.
+GATE_FILE = "validation.json"
+PROJECT_GATE = Path(".agents") / GATE_FILE
+GATE_SCRIPT = re.compile(r"\.githooks/[\w-]+")
 GIT_HOOKS_DIR = ".githooks"
 BYTECODE_CACHE = "__pycache__"
 # Devin reads the same agent files under its own tool names and has no field to preload skills.
@@ -502,6 +506,16 @@ def git_config(project, *args):
     )
 
 
+def warn_gate(project, bundles):
+    """Name the checks the bundles bring and the project's gate does not run. The project owns its gate, so only say so."""
+    runs = json.dumps(read_json(project / PROJECT_GATE))
+    for name in bundles:
+        for stage, commands in read_json(bundle_dir(name) / GATE_FILE).items():
+            for command in commands:
+                if GATE_SCRIPT.search(command).group() not in runs:
+                    print(f"warning: {PROJECT_GATE} lacks a {stage} command of {name}: {command}")
+
+
 def point_hooks(project, files):
     wanted = any(is_hook(rel) for rel in files)
     if subprocess.run(["git", "-C", str(project), "rev-parse"], capture_output=True).returncode != 0:
@@ -712,6 +726,7 @@ def sync_project(project, requested_bundles, requested_targets, policy, commit):
         "files": files,
     })
     register(project, present=True)
+    warn_gate(project, everything)
     print(f"{'Would sync' if Run.dry else 'Synced'} {', '.join(bundles)} into {project}")
 
 
@@ -840,6 +855,7 @@ def project_status(project):
     everything = with_dependencies(lock.get("bundles", []), (), Notice.QUIET)
     planned = plan_files(bundles, targets, everything)
     print_status(str(project), project, lock, planned, [project / AGENTS_FILE], render_rules(bundles))
+    warn_gate(project, everything)
 
 
 def global_status():
