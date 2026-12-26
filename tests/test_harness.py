@@ -675,6 +675,12 @@ class ValidateHookTest(ProjectCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("must be a list of commands", result.stderr)
 
+    def test_misspelled_stage_is_refused(self):
+        result = self.validate('{"comit": ["true"], "run": {"start": "x"}}')
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unknown comit, use commit, push, run", result.stderr)
+
     def test_command_entry_with_an_unknown_field_is_refused(self):
         result = self.validate(json.dumps({"commit": [{"command": "true", "path": ["src/*"]}]}))
 
@@ -912,6 +918,83 @@ class GitHooksTest(ProjectCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("\ntested\n", result.stderr.replace("\r", ""))
+
+    def test_merge_runs_the_commit_commands_on_its_result(self):
+        both = "import os, sys; sys.exit(os.path.exists('a') and os.path.exists('b'))"
+        self.commit({"commit": [self.python(both)]})
+        for branch, name in (("feat", "a"), ("main", "b")):
+            self.git("checkout", "-q", "-B", branch, "main")
+            (self.repository / name).write_text("x")
+            self.git("add", "-A")
+            self.assertEqual(self.git("commit", "-m", "x").returncode, 0)
+
+        result = self.git("merge", "--no-edit", "feat")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("validate: failed", result.stderr)
+        self.assertEqual(self.git("rev-list", "--merges", "HEAD").stdout, "")
+
+    def remote(self, push):
+        """A remote that has the first commit. `push` holds the commands to run before others go there."""
+        git(self.project, "init", "-q", "--bare", "remote.git")
+        self.git("remote", "add", "origin", "../remote.git")
+        (self.repository / "app.py").write_text("broken")
+        self.assertEqual(self.commit({"push": push}).returncode, 0)
+        self.git("push", "--no-verify", "-u", "origin", "main")
+
+    def change(self, name, text):
+        (self.repository / name).write_text(text)
+        self.git("add", name)
+        self.git("commit", "-m", "x")
+
+    def works(self, *paths):
+        """A command that passes when app.py works."""
+        return {"command": self.python("import sys; print('tested'); sys.exit('broken' in open('app.py').read())"), "paths": list(paths)}
+
+    def test_push_runs_the_push_commands(self):
+        self.remote([self.works()])
+        self.change("other.py", "x")
+        refused = self.git("push")
+        self.change("app.py", "works")
+
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertEqual(self.git("push").returncode, 0)
+
+    def test_push_of_a_broken_commit_with_its_fix_uncommitted_is_refused(self):
+        self.remote([self.works()])
+        self.change("other.py", "x")
+        (self.repository / "app.py").write_text("works")
+
+        result = self.git("push")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refs/heads/main differs from the working tree the checks run on: app.py", result.stderr)
+
+    def test_push_is_not_refused_for_changes_its_commands_do_not_depend_on(self):
+        self.remote([self.works("*.py")])
+        self.change("app.py", "works")
+        (self.repository / "notes.txt").write_text("x")
+
+        result = self.git("push")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("tested", result.stdout + result.stderr)
+
+    def test_push_of_a_branch_that_is_not_checked_out_is_refused(self):
+        self.remote([self.works()])
+        self.git("checkout", "-q", "-b", "feat")
+        self.change("app.py", "works")
+        self.git("checkout", "-q", "main")
+
+        self.assertIn("refs/heads/feat differs", self.git("push", "origin", "feat").stderr)
+
+    def test_push_that_sends_no_new_commit_runs_nothing(self):
+        self.remote([self.works()])
+
+        for args in (("HEAD:refs/tags/v1",), ("HEAD:refs/heads/copy",), ("--delete", "copy")):
+            result = self.git("push", "origin", *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("tested", result.stdout + result.stderr)
 
     def test_commands_run_from_a_worktree_can_work_on_another_repository(self):
         other = self.project / "other"

@@ -123,7 +123,7 @@ The `validation` bundle syncs `.githooks/` and sets `core.hooksPath` to it, unle
 }
 ```
 
-`pre-commit` runs `commit`, `pre-push` runs `push`, `.githooks/validate all` runs both. The first failure stops the commit or push. A stage that already passed on the same working tree is skipped, so a gate run right before the commit is not repeated by the hook. Files that change while it runs count as not checked. The commands check the whole working tree, so `commit` warns when the commit leaves out changed files.
+`pre-commit` and `pre-merge-commit` run `commit`, `pre-push` runs `push`, `.githooks/validate all` runs both. The first failure stops the commit, merge or push. An unknown key is refused as a typo. A stage that already passed on the same working tree is skipped, so a gate run right before the commit is not repeated by the hook. Files that change while it runs count as not checked. The commands check the whole working tree, so `commit` warns when the commit leaves out changed files. A push is refused when the files its commands depend on differ between the commit that goes out and the working tree. A rebase or a cherry-pick runs no commit hook; CI catches those.
 
 A command can take only the changed files:
 
@@ -156,7 +156,7 @@ The command is skipped while the files matching `paths` are the same as when it 
 
 | Check | Enforced by | Can be skipped |
 |-------|-------------|----------------|
-| Build, analysis, tests | `pre-commit`, `pre-push` | With `--no-verify` |
+| Build, analysis, tests | `pre-commit`, `pre-merge-commit`, `pre-push` | With `--no-verify` |
 | Commit message format, no AI attribution | `commit-msg`, from the `git-hooks` bundle | With `--no-verify` |
 | No AI attribution in pull requests | An agent hook, from the `git-hooks` bundle | By a human, and by agents without tool hooks |
 | Files outside projects shown in the .NET solution | `.githooks/solution-items`, from the `dotnet` bundle, as a `commit` command | With `--no-verify` |
