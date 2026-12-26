@@ -1411,8 +1411,8 @@ class PullRequestGuardTest(unittest.TestCase):
 
     def test_attribution_in_body_file_is_blocked(self):
         with tempfile.TemporaryDirectory() as folder:
-            body = Path(folder) / "body.md"
-            body.write_text(f"Done.\n\n{self.FOOTER}\n")
+            body = (Path(folder) / "body.md").as_posix()
+            Path(body).write_text(f"Done.\n\n{self.FOOTER}\n", encoding="utf-8")
             self.assert_blocked(self.shell(f"gh pr create --title Fix --body-file {body}"))
             self.assert_blocked(self.shell(f"glab mr create -F {body}"))
 
