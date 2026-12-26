@@ -71,7 +71,7 @@ Apply the sections the code touches.
 
 - Cache only after a measurement, for data read often, changed rarely and allowed to be stale for a known time. Fix a slow query before caching it.
 - `HybridCache` by default. `IMemoryCache` only for single-instance apps or data local to each node.
-- Every entry has an expiration. A memory cache sets `SizeLimit`.
+- Every entry has an expiration. A memory cache of your own is a singleton with a `SizeLimit`. Never set one on the shared `IMemoryCache`: every entry then needs a size, and libraries that give none fail.
 - Keys contain every input that changes the result, such as tenant, user, culture and permissions.
 - Decide invalidation when adding the entry: remove by key or tag on write, or a short expiration that matches the staleness allowed.
 - Cache immutable DTOs. Never tracked entities, a `DbContext` or objects callers can change.

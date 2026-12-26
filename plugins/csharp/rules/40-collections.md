@@ -8,7 +8,7 @@
 - A value object's collection is immutable, not only read-only: `ImmutableArray<T>` or a private copy.
 - An entity keeps its child collection private and mutable, exposes it read-only and changes it only through its own methods.
 - `ImmutableArray<T>` when updates are rare, `ImmutableList<T>` when they are frequent. Make several changes through `ToBuilder()` and one `ToImmutable()`.
-- No immutable dictionary or set on a hot lookup path; lookups are 2 to 3 times slower than `Dictionary`.
+- No immutable dictionary or set on a hot lookup path; lookups are several times slower than `Dictionary`.
 - `FrozenDictionary` or `FrozenSet` for data built once and read many times, such as configuration or lookup tables. Never for data that changes, data read only a few times or keys from user input.
 - Private and hot code keeps concrete types, such as `List<T>`, arrays and spans.
 - Pick the collection by how it is read: `Dictionary` or `HashSet` for lookups by key, never a scan of a `List<T>`. `Queue<T>` for first-in first-out, never `Insert(0, ...)`.
