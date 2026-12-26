@@ -11,6 +11,7 @@ import subprocess
 import sys
 from enum import Enum
 from pathlib import Path
+from typing import NamedTuple
 
 REPO = Path(__file__).resolve().parent.parent
 PLUGINS_DIR = REPO / "plugins"
@@ -36,18 +37,7 @@ PROJECTS_FILE = CONFIG_DIR / "projects.json"
 
 CLAUDE_KINDS = ("skills", "agents", "commands")
 GIT_HOOKS_DIR = ".githooks"
-AGENT_HOOKS_DIR = ".claude/hooks"
-HOOKS_MANIFEST = "hooks.json"
 BYTECODE_CACHE = "__pycache__"
-PLUGIN_HOOKS_ROOT = "${CLAUDE_PLUGIN_ROOT}/hooks/"
-PROJECT_HOOKS_ROOT = "$CLAUDE_PROJECT_DIR/.claude/hooks/"
-# Devin CLI and Devin Desktop share one hook format. A bundle opts in with hooks/devin.json.
-DEVIN_HOOKS_DIR = ".devin/hooks"
-DEVIN_HOOKS_FILE = Path(".devin") / "hooks.v1.json"
-DEVIN_MANIFEST = "devin.json"
-DEVIN_HOOKS_PLACEHOLDER = "{hooks_dir}"
-DEVIN_HOOKS_ROOT = "${DEVIN_PROJECT_DIR:-.}/" + DEVIN_HOOKS_DIR
-HOOK_MANIFESTS = (HOOKS_MANIFEST, DEVIN_MANIFEST)
 # Devin reads the same agent files under its own tool names and has no field to preload skills.
 DEVIN_AGENTS_DIR = ".devin/agents"
 DEVIN_TOOLS = {
@@ -87,6 +77,31 @@ class Target(str, Enum):
     CLAUDE = "claude"
     CLAUDE_PLUGIN = "claude-plugin"
     DEVIN = "devin"
+
+
+class HookHost(NamedTuple):
+    """Where an agent keeps its hooks. A bundle opts in with a manifest for it."""
+
+    manifest: str  # in the bundle, next to the scripts
+    placeholder: str  # stands for the folder of the scripts in the manifest
+    scripts: str  # that folder in a project
+    root: str  # the same as the agent's commands name it
+    settings: Path  # the file that registers the hooks
+    key: str = ""  # its field that holds them, empty when it holds nothing else
+
+
+HOOK_HOSTS = {
+    Target.CLAUDE: HookHost(
+        "hooks.json", "${CLAUDE_PLUGIN_ROOT}/hooks", ".claude/hooks", "$CLAUDE_PROJECT_DIR/.claude/hooks",
+        CLAUDE_SETTINGS, key="hooks",
+    ),
+    # Devin CLI and Devin Desktop share one format.
+    Target.DEVIN: HookHost(
+        "devin.json", "{hooks_dir}", ".devin/hooks", "${DEVIN_PROJECT_DIR:-.}/.devin/hooks",
+        Path(".devin") / "hooks.v1.json",
+    ),
+}
+HOOK_MANIFESTS = {host.manifest for host in HOOK_HOSTS.values()}
 
 
 class Overwrite(Enum):
@@ -314,30 +329,26 @@ def add_tree(files, src, dest, skip=()):
         files[rel] = data
 
 
-def plan_files(bundles, targets, hook_bundles=None):
-    """Files to write. Git hooks also come from `hook_bundles`, which a global install cannot deliver."""
+def plan_files(bundles, targets, hook_bundles):
+    """Files to write. Hooks come from `hook_bundles`, since a global install cannot deliver them."""
     files = {}
-    for name in hook_bundles or bundles:
-        add_tree(files, bundle_dir(name) / "githooks", GIT_HOOKS_DIR)
+    for name in hook_bundles:
+        root = bundle_dir(name)
+        add_tree(files, root / "githooks", GIT_HOOKS_DIR)
+        for target, host in HOOK_HOSTS.items():
+            if target in targets and (root / "hooks" / host.manifest).is_file():
+                add_tree(files, root / "hooks", host.scripts, skip=HOOK_MANIFESTS)
 
     for name in bundles:
         root = bundle_dir(name)
         if Target.AGENTS in targets:
             add_tree(files, root / "skills", ".agents/skills")
 
-        if Target.DEVIN in targets and (root / "hooks" / DEVIN_MANIFEST).is_file():
-            add_tree(files, root / "hooks", DEVIN_HOOKS_DIR, skip=HOOK_MANIFESTS)
-
         if Target.DEVIN in targets:
             add_devin_agents(files, name, DEVIN_AGENTS_DIR)
 
-        if Target.CLAUDE not in targets:
-            continue
-
-        for kind in CLAUDE_KINDS:
+        for kind in CLAUDE_KINDS if Target.CLAUDE in targets else ():
             add_tree(files, root / kind, f".claude/{kind}")
-
-        add_tree(files, root / "hooks", AGENT_HOOKS_DIR, skip=HOOK_MANIFESTS)
 
     return files
 
@@ -542,87 +553,62 @@ def enable_plugins(project, bundles):
     write_json(path, settings)
 
 
-def agent_hook_scripts():
-    paths = PLUGINS_DIR.glob("*/hooks/*")
-    return {p.name for p in paths if p.is_file() and p.name not in HOOK_MANIFESTS}
+def hook_scripts(files, host):
+    """Names of the scripts among files that belong to the harness."""
+    return {rel.rsplit("/", 1)[1] for rel in files if rel.startswith(f"{host.scripts}/")}
 
 
-def is_ours(hook, scripts, hooks_dir):
-    command = hook.get("command", "")
-    return any(f"/{hooks_dir}/{name}" in command for name in scripts)
+def runs_one_of(hook, scripts, host):
+    """Whether a hook runs one of these scripts. The project's `guard-db.sh` is not `guard`."""
+    named = re.findall(rf"/{re.escape(host.scripts)}/([\w.-]+)", hook.get("command", ""))
+    return not scripts.isdisjoint(named)
 
 
-def without_ours(groups, scripts, hooks_dir):
+def without_scripts(groups, scripts, host):
     kept = []
     for group in groups:
-        hooks = [h for h in group.get("hooks", []) if not is_ours(h, scripts, hooks_dir)]
+        hooks = [hook for hook in group.get("hooks", []) if not runs_one_of(hook, scripts, host)]
         if hooks:
             kept.append({**group, "hooks": hooks})
 
     return kept
 
 
-def merged_hooks(existing, ours, hooks_dir):
-    """The project's own hooks, followed by ours as they are now."""
-    scripts = agent_hook_scripts()
+def bundle_hooks(name, host):
+    """A bundle's hooks for one agent, by event."""
+    path = bundle_dir(name) / "hooks" / host.manifest
+    if not path.is_file():
+        return {}
+
+    hooks = json.loads(read_text(path).replace(host.placeholder, host.root))
+    return hooks.get("hooks", hooks)
+
+
+def set_hooks(project, host, bundles, scripts):
+    """Register the bundles' hooks after the project's own. `scripts` are ours, now or since the last sync."""
+    path = project / host.settings
+    settings = read_json(path)
     hooks = {}
-    for event, groups in existing.items():
-        kept = without_ours(groups, scripts, hooks_dir)
+    for event, groups in (settings.get(host.key, {}) if host.key else settings).items():
+        kept = without_scripts(groups, scripts, host)
         if kept:
             hooks[event] = kept
 
-    for added in ours:
-        for event, groups in added.items():
+    for name in bundles:
+        for event, groups in bundle_hooks(name, host).items():
             hooks.setdefault(event, []).extend(groups)
 
-    return hooks
+    result = {**settings, host.key: hooks} if host.key else hooks
+    if host.key and not hooks:
+        del result[host.key]
 
-
-def bundle_agent_hooks(name):
-    path = bundle_dir(name) / "hooks" / HOOKS_MANIFEST
-    if not path.is_file():
-        return {}
-
-    text = read_text(path).replace(PLUGIN_HOOKS_ROOT, PROJECT_HOOKS_ROOT)
-    return json.loads(text).get("hooks", {})
-
-
-def set_agent_hooks(project, bundles):
-    """Register the bundles' agent hooks in the project's settings, next to the project's own."""
-    path = project / CLAUDE_SETTINGS
-    settings = read_json(path)
-    ours = [bundle_agent_hooks(name) for name in bundles]
-    hooks = merged_hooks(settings.get("hooks", {}), ours, AGENT_HOOKS_DIR)
-    settings["hooks"] = hooks
-    if not hooks:
-        del settings["hooks"]
-
-    if settings:
-        write_json(path, settings)
-    else:
-        remove(path)
-
-
-def bundle_devin_hooks(name):
-    path = bundle_dir(name) / "hooks" / DEVIN_MANIFEST
-    if not path.is_file():
-        return {}
-
-    return json.loads(read_text(path).replace(DEVIN_HOOKS_PLACEHOLDER, DEVIN_HOOKS_ROOT))
-
-
-def set_devin_hooks(project, bundles):
-    """Register the bundles' hooks for Devin. Its hooks file holds the hooks and nothing else."""
-    path = project / DEVIN_HOOKS_FILE
-    ours = [bundle_devin_hooks(name) for name in bundles]
-    hooks = merged_hooks(read_json(path), ours, DEVIN_HOOKS_DIR)
-    if hooks:
-        write_json(path, hooks)
+    if result:
+        write_json(path, result)
         return
 
     remove(path)
-    if path.parent.is_dir() and not any(path.parent.iterdir()) and not Run.dry:
-        path.parent.rmdir()
+    if not Run.dry:
+        prune_dirs(project, path)
 
 
 def check_exclusive(bundles):
@@ -703,18 +689,20 @@ def sync_project(project, requested_bundles, requested_targets, policy, commit):
 
     bundles = with_dependencies(requested, installed_globally, Notice.PRINT)
     check_exclusive(bundles)
+    everything = with_dependencies(requested, (), Notice.QUIET)
+    planned, previous = plan_files(bundles, targets, everything), lock.get("files", {})
 
     upsert_block(project / AGENTS_FILE, render_rules(bundles))
     if Target.CLAUDE in targets or Target.CLAUDE_PLUGIN in targets:
         ensure_import(project)
 
     if Target.CLAUDE_PLUGIN in targets:
-        enable_plugins(project, bundles)
+        enable_plugins(project, [name for name in everything if name in bundles or (bundle_dir(name) / "hooks").is_dir()])
 
-    set_agent_hooks(project, bundles if Target.CLAUDE in targets else [])
-    set_devin_hooks(project, bundles if Target.DEVIN in targets else [])
-    everything = with_dependencies(requested, (), Notice.QUIET)
-    files = write_files(project, plan_files(bundles, targets, everything), lock.get("files", {}), policy)
+    for target, host in HOOK_HOSTS.items():
+        set_hooks(project, host, everything if target in targets else [], hook_scripts({**previous, **planned}, host))
+
+    files = write_files(project, planned, previous, policy)
     point_hooks(project, files)
     write_json(lock_path, {
         "source": GITHUB_REPO,
@@ -786,9 +774,11 @@ def remove_project(project, policy):
     if Target.CLAUDE_PLUGIN.value in lock.get("targets", []):
         enable_plugins(project, [])
 
-    set_agent_hooks(project, [])
-    write_files(project, {}, lock.get("files", {}), policy)
-    set_devin_hooks(project, [])
+    previous = lock.get("files", {})
+    for host in HOOK_HOSTS.values():
+        set_hooks(project, host, [], hook_scripts(previous, host))
+
+    write_files(project, {}, previous, policy)
     point_hooks(project, {})
     remove(lock_path)
     register(project, present=False)

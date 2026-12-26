@@ -184,7 +184,7 @@ steps:
 
 CI runs every command: no pass is remembered there.
 
-Git hooks reach a project even when their bundle is installed globally, since a global install cannot deliver them.
+Git hooks and agent hooks reach a project even when their bundle is installed globally, since a global install cannot deliver them.
 
 An optional `run` entry, `{"start": "...", "url": "..."}`, tells agents how to start the app for checks. Without the file, hooks warn and pass. A fresh clone needs one sync, or `git config core.hooksPath .githooks`.
 

@@ -244,6 +244,52 @@ class SyncTest(ProjectCase):
 
         self.assertEqual(self.agent_hook_commands(), ["mine", 'sh "$CLAUDE_PROJECT_DIR/.claude/hooks/guard"'])
 
+    def test_projects_own_hooks_named_like_ours_are_kept(self):
+        own = ['sh "$CLAUDE_PROJECT_DIR/.claude/hooks/guard-db.sh"', "python .claude/hooks/guard.py"]
+        settings = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": c} for c in own]}]}}
+        (self.project / ".claude").mkdir()
+        (self.project / ".claude/settings.json").write_text(json.dumps(settings))
+
+        run("sync", str(self.project), "docs")
+
+        self.assertEqual(self.agent_hook_commands(), own)
+
+    def test_hook_of_a_dropped_bundle_goes_and_the_projects_own_stays(self):
+        run("sync", str(self.project), "validation")
+        path = self.project / ".claude/settings.json"
+        settings = json.loads(path.read_text())
+        settings["hooks"]["PreToolUse"][0]["hooks"].append({"type": "command", "command": "sh .claude/hooks/guard-db.sh"})
+        path.write_text(json.dumps(settings))
+
+        run("sync", str(self.project), "docs")
+
+        self.assertEqual(self.agent_hook_commands(), ["sh .claude/hooks/guard-db.sh"])
+        self.assertFalse((self.project / ".devin/hooks.v1.json").exists())
+
+    def test_agent_hooks_of_a_globally_installed_dependency_are_still_synced(self):
+        harness.write_json(harness.GLOBAL_LOCK, {"bundles": ["validation"]})
+
+        run("sync", str(self.project), "ansible")
+
+        for name in ("guard", "ansible-guard"):
+            self.assertIn(f'sh "$CLAUDE_PROJECT_DIR/.claude/hooks/{name}"', self.agent_hook_commands())
+            self.assertTrue((self.project / f".devin/hooks/{name}.py").is_file())
+        self.assertNotIn("## Validation", (self.project / "AGENTS.md").read_text())
+
+    def test_bundles_that_cannot_go_together_leave_the_project_as_it_was(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(harness, "PLUGINS_DIR", Path(folder)):
+            for name in ("a", "b"):
+                for path, text in ((".claude-plugin/plugin.json", "{}"), ("rules/10-x.md", "## X"), ("skills/x/SKILL.md", name)):
+                    target = Path(folder) / name / path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(text)
+
+            out, code = run("sync", str(self.project), "a", "b")
+
+        self.assertIn("Two bundles provide", out)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(list(self.project.iterdir()), [])
+
     def devin_hooks(self):
         return json.loads((self.project / ".devin/hooks.v1.json").read_text())
 
