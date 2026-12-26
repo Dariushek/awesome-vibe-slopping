@@ -33,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 CONFIG = Path(".agents") / "after-edit.json"
@@ -50,6 +51,7 @@ OUTPUT_LIMIT = 2000
 STAMP_FILE = "harness-after-edit.json"
 # Files each agent edited this turn, one `root<TAB>path` line, in the shared git directory.
 EDITED_DIR = "harness-after-edit"
+EDITED_KEPT = 7 * 24 * 60 * 60  # seconds, for a session that ended without a finish
 MAIN_AGENT = "main"
 
 
@@ -170,17 +172,16 @@ def edited_files(call, root):
     return by_root
 
 
-def agent_id(call):
-    return re.sub(r"[^\w.-]", "_", str(call.get("agent_id") or "")) or MAIN_AGENT
-
-
-def edited_log(root, agent):
+def edited_log(root, call):
+    """The agent's own log. Sessions working in parallel share the git directory."""
     common = git(root, "rev-parse", "--git-common-dir").stdout.strip()
+    names = [str(name) for name in (call.get("session_id"), call.get("agent_id") or MAIN_AGENT) if name]
+    agent = re.sub(r"[^\w.-]", "_", "-".join(names))
     return (root / common / EDITED_DIR / f"{agent}.txt") if common else None
 
 
-def record_edits(root, agent, files):
-    log = edited_log(root, agent)
+def record_edits(root, call, files):
+    log = edited_log(root, call)
     if not log:
         return
 
@@ -189,10 +190,20 @@ def record_edits(root, agent, files):
         out.writelines(f"{root}\t{name}\n" for name in files)
 
 
-def take_edits(root, agent):
+def drop_old_logs(folder):
+    for log in folder.glob("*.txt"):
+        if time.time() - log.stat().st_mtime > EDITED_KEPT:
+            log.unlink(missing_ok=True)
+
+
+def take_edits(root, call):
     """Files the agent edited since its last finish, by root, and forget them."""
-    log = edited_log(root, agent)
-    if not log or not log.is_file():
+    log = edited_log(root, call)
+    if not log:
+        return {}
+
+    drop_old_logs(log.parent)
+    if not log.is_file():
         return {}
 
     by_root = {}
@@ -287,7 +298,7 @@ def after_edit(call, root, config):
             problems += run_all(owner, commands.get(EDIT, []), [path], EDIT)
 
         if commands.get(FINISH):
-            record_edits(owner, agent_id(call), files)
+            record_edits(owner, call, files)
 
     if problems:
         print(json.dumps({"hookSpecificOutput": {
@@ -321,9 +332,8 @@ def finish_root(root, commands, edited):
 
 def finish(call, root, config):
     """The agent's edited trees, and for the main agent its own tree too."""
-    agent = agent_id(call)
-    edited = take_edits(root, agent)
-    if agent == MAIN_AGENT:
+    edited = take_edits(root, call)
+    if not call.get("agent_id"):
         edited.setdefault(root, set())
 
     problems = []

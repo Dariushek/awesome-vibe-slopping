@@ -34,11 +34,11 @@ bin/harness                       sync and validation
 | `browser`       | `playwright` skill                                    |
 | `architecture`  | ARCHITECTURE.md, ADRs, architecture tests             |
 | `architecture-light` | Short rules in AGENTS.md, no ADRs. Instead of `architecture` |
-| `development`   | Bug fix, small change, spec, UI, plan, tasks, review  |
+| `development`   | Bug fix, small change, spec, UI, plan, tasks, review. Needs `git-hooks`, `browser` |
 | `validation`    | Build, analysis and test gate enforced by git hooks   |
-| `after-edit`    | Formatters and other fixes after each agent edit and at the end of its turn |
+| `after-edit`    | Formatters and other fixes after each agent edit and at the end of its turn. Needs `validation` |
 | `docs`          | `rs-readme`: what to install, how to run and test     |
-| `testing`       | Integration tests first, fakes, one e2e per feature. `rs-test-setup` |
+| `testing`       | Integration tests first, fakes, one e2e per feature. `rs-test-setup`. Needs `engineering` |
 | `ansible`       | Idempotent roles, dry runs only, role README as spec. Needs `validation` |
 | `notes-links`   | `rs-notes-links`: propose links from a new note to related notes |
 | `notes-recipes` | `rs-notes-recipe`: recipe link to a note with a dish photo. Needs `browser`, `notes-links` |

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 from importlib.machinery import SourceFileLoader
@@ -2230,11 +2231,9 @@ class AfterEditTest(ProjectCase):
     def configure(self, *commands):
         (self.project / ".agents/after-edit.json").write_text(json.dumps(list(commands)))
 
-    def edit(self, path=None, tool="Edit", tool_input=None, env=None, agent=None):
+    def edit(self, path=None, tool="Edit", tool_input=None, env=None, **caller):
         tool_input = tool_input or {"file_path": str(path or self.file)}
-        call = {"tool_name": tool, "tool_input": tool_input, "cwd": str(self.project)}
-        if agent:
-            call["agent_id"] = agent
+        call = {"tool_name": tool, "tool_input": tool_input, "cwd": str(self.project), **caller}
         result = subprocess.run(
             [sys.executable, str(AFTER_EDIT)], input=json.dumps(call), capture_output=True, text=True,
             env={**os.environ, "CLAUDE_PROJECT_DIR": "", "DEVIN_PROJECT_DIR": "", **(env or {})},
@@ -2277,10 +2276,8 @@ class AfterEditTest(ProjectCase):
 
         self.assertIn("unknown keys finsh", self.edit())
 
-    def finish(self, env=None, agent=None):
-        call = {"hook_event_name": "SubagentStop" if agent else "Stop", "cwd": str(self.project)}
-        if agent:
-            call["agent_id"] = agent
+    def finish(self, env=None, **caller):
+        call = {"hook_event_name": "SubagentStop" if "agent_id" in caller else "Stop", "cwd": str(self.project), **caller}
         result = subprocess.run(
             [sys.executable, str(AFTER_EDIT), "finish"], input=json.dumps(call), capture_output=True, text=True,
             env={**os.environ, "CLAUDE_PROJECT_DIR": "", "DEVIN_PROJECT_DIR": "", **(env or {})},
@@ -2391,14 +2388,38 @@ class AfterEditTest(ProjectCase):
         (self.project / ".agents/after-edit.json").write_text(json.dumps({"finish": [self.LOG + "{changed:*.cs}"]}))
         tree = self.worktree()
         (tree / "src/a.cs").write_text("edited")
-        self.edit(tree / "src/a.cs", agent="sub1")
+        self.edit(tree / "src/a.cs", agent_id="sub1")
         self.commit(tree)
 
         self.finish()
         self.assertFalse((tree / "log.txt").exists())
-        self.finish(agent="sub1")
+        self.finish(agent_id="sub1")
 
         self.assertEqual((tree / "log.txt").read_text().split(), ["src/a.cs"])
+
+    def test_finish_leaves_the_worktree_of_a_parallel_session_alone(self):
+        (self.project / ".agents/after-edit.json").write_text(json.dumps({"finish": [self.LOG + "{changed:*.cs}"]}))
+        tree = self.worktree()
+        (tree / "src/a.cs").write_text("edited")
+        self.edit(tree / "src/a.cs", session_id="one")
+
+        self.finish(session_id="two")
+        self.assertFalse((tree / "log.txt").exists())
+        self.finish(session_id="one")
+
+        self.assertEqual((tree / "log.txt").read_text().split(), ["src/a.cs"])
+
+    def test_log_of_a_session_that_never_finished_is_dropped_after_a_week(self):
+        (self.project / ".agents/after-edit.json").write_text(json.dumps({"finish": [self.LOG + "{changed:*.cs}"]}))
+        for session, days in (("old", 8), ("running", 6)):
+            self.edit(session_id=session)
+            changed = time.time() - days * 24 * 60 * 60
+            os.utime(self.project / f".git/harness-after-edit/{session}-main.txt", (changed, changed))
+
+        self.finish(session_id="new")
+
+        logs = [path.name for path in (self.project / ".git/harness-after-edit").iterdir()]
+        self.assertEqual(logs, ["running-main.txt"])
 
     def test_finish_that_changes_a_committed_file_sends_the_agent_back_to_commit(self):
         (self.project / ".agents/after-edit.json").write_text(json.dumps({
