@@ -1194,10 +1194,27 @@ class CommitMessageHookTest(ProjectCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_merge_commit_is_not_checked(self):
-        result = self.check("Merge branch 'feature/some-very-long-branch-name' of example.com:team/repository into main.")
+    def test_date_or_release_number_in_a_branch_is_no_task_number(self):
+        for branch in ("release/2026-12", "release/42", "feature/2026-12-16-token-refresh"):
+            result = self.check("Retry token refresh", branch=branch)
+            self.assertEqual(result.returncode, 0, f"{branch}: {result.stderr}")
 
-        self.assertEqual(result.returncode, 0, result.stderr)
+    def test_subject_git_writes_itself_keeps_its_format(self):
+        for subject in (
+            "Merge branch 'feature/some-very-long-branch-name' of example.com:team/repository into main.",
+            "Merge remote-tracking branch 'origin/main'",
+            'Revert "' + "Retry token refresh " * 4 + '"',
+            "fixup! retry token refresh",
+        ):
+            result = self.check(subject)
+            self.assertEqual(result.returncode, 0, f"{subject}: {result.stderr}")
+
+    def test_subject_that_only_starts_like_one_of_gits_is_checked(self):
+        self.assert_refused(self.check("Merge the settings files."), "period")
+        self.assert_refused(self.check("Revert to the old parser."), "period")
+
+    def test_attribution_is_refused_in_a_merge_too(self):
+        self.assert_refused(self.check("Merge branch 'x'\n\nCo-Authored-By: X <x@example.com>"), "Co-Authored-By")
 
     def test_comment_lines_git_adds_are_ignored(self):
         result = self.check("Retry token refresh\n# Please enter the commit message for your changes. Lines starting\n")

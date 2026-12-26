@@ -1,6 +1,6 @@
 {
   "name": "git-hooks",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "commit-msg hook enforcing the commit-message skill, agent hook refusing AI attribution in pull requests. Sync into projects that need enforcement.",
   "author": {
     "name": "Dariushek"
