@@ -10,9 +10,13 @@ OVERRIDE = Path(".agents") / "overrides" / "commit-message.md"
 SUBJECT_LIMIT = 72
 BODY_LIMIT = 200
 SCISSORS = "# ------------------------ >8 ------------------------"
-UNCHECKED = ("Merge ", "Revert ", "fixup! ", "squash! ", "amend! ")
-# A task number opens the last part of a branch name: feature/4821-token-refresh.
-TASK_NUMBER = re.compile(r"(?:^|/)#?(\d+)(?:[-_][^/]*)?$")
+# Subjects git writes itself, in its own format.
+GIT_SUBJECT = re.compile(
+    r"Merge (?:branch|branches|commit|commits|pull request|remote-tracking branch|remote-tracking branches|tag|tags) "
+    r"|(?:Revert|Reapply) \"|(?:amend|fixup|squash)! "
+)
+# A task number opens the last part of a branch name: feature/4821-token-refresh. A date or a release number is none.
+TASK_NUMBER = re.compile(r"(?!releases?/)(?:.*/)?#?(\d+)(?:[-_](?!\d)[^/]*)?")
 TASK_PREFIX = re.compile(r"^#\d+ ")
 # Git's own comments start with "#". A subject may too, as a task number: "#4821 Retry".
 COMMENT = re.compile(r"^#(?!\d)")
@@ -40,7 +44,7 @@ def message_lines(text):
 
 def branch_task():
     result = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True)
-    match = TASK_NUMBER.search(result.stdout.strip())
+    match = TASK_NUMBER.fullmatch(result.stdout.strip())
     return match.group(1) if match else None
 
 
@@ -87,11 +91,11 @@ def format_problems(lines):
 
 def main():
     lines = message_lines(Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace"))
-    if not lines or lines[0].startswith(UNCHECKED):
+    if not lines:
         return 0
 
     problems = attribution_problems(lines)
-    if not OVERRIDE.is_file():
+    if not GIT_SUBJECT.match(lines[0]) and not OVERRIDE.is_file():
         problems += format_problems(lines)
 
     for problem in problems:

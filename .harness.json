@@ -1,6 +1,6 @@
 {
   "source": "Dariushek/awesome-vibe-slopping",
-  "commit": "d38129e",
+  "commit": "ae825f4",
   "bundles": [
     "git-hooks",
     "validation"
@@ -8,21 +8,30 @@
   "targets": [
     "agents",
     "claude",
+    "codex",
     "devin"
   ],
   "files": {
-    ".githooks/commit-message": "532ae5e52ef684a3dccb522d3593eb1672abf5baccca6154602d80ca6dc5622e",
+    ".githooks/commit-message": "cfd89efb4e06232f72b264a5cb78f2f269efcf8838ef322beb9f8eca3d8bc615",
     ".githooks/commit-msg": "20bebea611579aa3612a55d6924747cbe8a9bb72e915fd7b1715ef05fb0307fb",
-    ".githooks/pre-commit": "d5bdccba7b4ac09cdaf13cd6a9eb25b65b14f47dc23b8a23034cb1722f8cbf39",
-    ".githooks/pre-push": "15aa8e09215c63e412fccf768854f2242a0a645577b087da231fa01f29d697b1",
-    ".githooks/validate": "7a5012131cce51c488b86441619f7358847cb196dbe7e41cbb696feee8d3a1d9",
-    ".devin/hooks/pr-guard": "b1ba90d0b8b8e79c603c408bcb803a4bb676d3db5d00fbcf04574fe6ddda9a6e",
-    ".devin/hooks/pr-guard.py": "ff3dadf9374f055e6d9e832a2cdc230f0c7732133621bbbbf075be3eae4f94bc",
     ".claude/hooks/pr-guard": "b1ba90d0b8b8e79c603c408bcb803a4bb676d3db5d00fbcf04574fe6ddda9a6e",
     ".claude/hooks/pr-guard.py": "ff3dadf9374f055e6d9e832a2cdc230f0c7732133621bbbbf075be3eae4f94bc",
-    ".devin/hooks/guard": "853462f78594f51bc6b94f2b1e2786606243d6f8ef6386dc957d428d46e59b8b",
-    ".devin/hooks/guard.py": "60976b6c6ed3eae17f350d9fcfce5b7135e4e12020cdcbe2321d516b31744ea7",
-    ".claude/hooks/guard": "853462f78594f51bc6b94f2b1e2786606243d6f8ef6386dc957d428d46e59b8b",
-    ".claude/hooks/guard.py": "60976b6c6ed3eae17f350d9fcfce5b7135e4e12020cdcbe2321d516b31744ea7"
+    ".codex/hooks/pr-guard": "b1ba90d0b8b8e79c603c408bcb803a4bb676d3db5d00fbcf04574fe6ddda9a6e",
+    ".codex/hooks/pr-guard.py": "ff3dadf9374f055e6d9e832a2cdc230f0c7732133621bbbbf075be3eae4f94bc",
+    ".devin/hooks/pr-guard": "b1ba90d0b8b8e79c603c408bcb803a4bb676d3db5d00fbcf04574fe6ddda9a6e",
+    ".devin/hooks/pr-guard.py": "ff3dadf9374f055e6d9e832a2cdc230f0c7732133621bbbbf075be3eae4f94bc",
+    ".githooks/pre-commit": "d5bdccba7b4ac09cdaf13cd6a9eb25b65b14f47dc23b8a23034cb1722f8cbf39",
+    ".githooks/pre-merge-commit": "d5bdccba7b4ac09cdaf13cd6a9eb25b65b14f47dc23b8a23034cb1722f8cbf39",
+    ".githooks/pre-push": "e1b1919e71aff8db3068aad4e66dcf70962aa2862b68af6d49f2124b931d3a34",
+    ".githooks/validate": "85004acf07882f2690131cf1f7785bee5ef615f963bfc80bf2522ddc51c77275",
+    ".claude/hooks/guard": "dc2fa2cd93e332894b8a51beb1f861bbe6781fbad1bfba4de238d3e163657c01",
+    ".claude/hooks/guard.py": "180c7e6d671cf1e7084f4a13ff3ad234931a451709cf7d16ea185994b4e5ad82",
+    ".claude/hooks/shell_commands.py": "e9d62127a79ab81e8a8aa1fce57a74c84ec78218f15125386fabeef5acf22eed",
+    ".codex/hooks/guard": "dc2fa2cd93e332894b8a51beb1f861bbe6781fbad1bfba4de238d3e163657c01",
+    ".codex/hooks/guard.py": "180c7e6d671cf1e7084f4a13ff3ad234931a451709cf7d16ea185994b4e5ad82",
+    ".codex/hooks/shell_commands.py": "e9d62127a79ab81e8a8aa1fce57a74c84ec78218f15125386fabeef5acf22eed",
+    ".devin/hooks/guard": "dc2fa2cd93e332894b8a51beb1f861bbe6781fbad1bfba4de238d3e163657c01",
+    ".devin/hooks/guard.py": "180c7e6d671cf1e7084f4a13ff3ad234931a451709cf7d16ea185994b4e5ad82",
+    ".devin/hooks/shell_commands.py": "e9d62127a79ab81e8a8aa1fce57a74c84ec78218f15125386fabeef5acf22eed"
   }
 }
