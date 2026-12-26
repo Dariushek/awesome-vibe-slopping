@@ -29,7 +29,7 @@ bin/harness                       sync and validation
 | `engineering`   | Code quality, testing and local infrastructure rules  |
 | `git`           | `commit-message`, `pull-request` skills. Global use   |
 | `git-hooks`     | `commit-msg` hook enforcing it, `pr-guard` agent hook. Needs `git` |
-| `csharp`        | C# language rules                                     |
+| `csharp`        | C# language rules, `rs-csharp-performance` on demand  |
 | `sql`           | Connections, queries and paging for SQL databases, any stack |
 | `dotnet`        | Solution items for docs, pipelines and config, `solution-items` check |
 | `browser`       | `playwright` skill                                    |
@@ -68,6 +68,7 @@ Skills a user can call, as `/<name>` in Claude Code or by name in other agents.
 | `development` | `/rs-review` | Fresh-agent code review, then fix findings |
 | `development` | `/rs-verify` | Check a feature against its spec in the running app |
 | `development` | `/rs-check-and-commit` | Run the validation gate, fix, commit |
+| `csharp` | `/rs-csharp-performance` | Rules for hot paths, pooling, streaming, AOT and caching |
 | `docs` | `/rs-readme` | Write or update the project README |
 | `testing` | `/rs-test-setup` | Set up integration, fake and e2e testing |
 | `ansible` | `/rs-ansible-change` | Spec a role in its README, write it, dry run against the servers |
@@ -85,7 +86,7 @@ bin/harness sync ~/Projects/Wealfi coding engineering
 bin/harness sync ~/Projects/Wealfi          # later: update from .harness.json
 ```
 
-Always writes a generated block into the project's `AGENTS.md`. Everything outside the block stays yours. Targets pick the rest:
+Always writes a generated block into the project's `AGENTS.md`. Everything outside the block stays yours. Codex reads 32 KiB of it by default and drops the rest, so sync and status warn above that. Targets pick the rest:
 
 | Target          | Writes                                                                   | Read by                                   |
 |-----------------|--------------------------------------------------------------------------|-------------------------------------------|

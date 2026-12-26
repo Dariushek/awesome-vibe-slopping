@@ -1,7 +1,7 @@
 {
   "name": "csharp",
-  "version": "0.23.0",
-  "description": "C# language rules.",
+  "version": "0.24.0",
+  "description": "C# language rules, performance rules on demand.",
   "author": {
     "name": "Dariushek"
   }

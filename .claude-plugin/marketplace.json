@@ -35,7 +35,7 @@
     {
       "name": "csharp",
       "source": "./plugins/csharp",
-      "description": "C# language rules."
+      "description": "C# language rules, performance rules on demand."
     },
     {
       "name": "sql",

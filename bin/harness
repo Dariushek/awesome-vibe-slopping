@@ -26,6 +26,7 @@ AGENTS_FILE = "AGENTS.md"
 CLAUDE_FILE = "CLAUDE.md"
 CLAUDE_SETTINGS = Path(".claude") / "settings.json"
 AGENTS_IMPORT = "@AGENTS.md"
+AGENTS_LIMIT = 32 * 1024  # Codex reads this many bytes by default and drops the rest
 
 BLOCK_BEGIN = "<!-- harness:begin"
 BLOCK_BEGIN_LINE = f"{BLOCK_BEGIN} generated from {MARKETPLACE_NAME}, edit there -->"
@@ -489,6 +490,13 @@ def upsert_block(path, body):
     put(path, text)
 
 
+def warn_size(project):
+    path = project / AGENTS_FILE
+    size = path.stat().st_size if path.is_file() else 0
+    if size > AGENTS_LIMIT:
+        print(f"warning: {AGENTS_FILE} has {size} bytes, Codex reads only {AGENTS_LIMIT}")
+
+
 def ensure_import(project):
     path = project / CLAUDE_FILE
     text = read_text(path) if path.is_file() else ""
@@ -726,6 +734,7 @@ def sync_project(project, requested_bundles, requested_targets, policy, commit):
         "files": files,
     })
     register(project, present=True)
+    warn_size(project)
     warn_gate(project, everything)
     print(f"{'Would sync' if Run.dry else 'Synced'} {', '.join(bundles)} into {project}")
 
@@ -855,6 +864,7 @@ def project_status(project):
     everything = with_dependencies(lock.get("bundles", []), (), Notice.QUIET)
     planned = plan_files(bundles, targets, everything)
     print_status(str(project), project, lock, planned, [project / AGENTS_FILE], render_rules(bundles))
+    warn_size(project)
     warn_gate(project, everything)
 
 

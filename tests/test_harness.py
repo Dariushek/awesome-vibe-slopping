@@ -399,6 +399,18 @@ class SyncTest(ProjectCase):
 
         self.assertIn("up to date", out)
 
+    def test_agents_file_too_long_for_codex_is_named(self):
+        small, _ = run("sync", str(self.project), "docs")
+        with (self.project / "AGENTS.md").open("a") as rules:
+            rules.write("x" * 32 * 1024)
+
+        synced, _ = run("sync", str(self.project))
+        status, _ = run("status", str(self.project))
+
+        self.assertNotIn("Codex", small)
+        for out in (synced, status):
+            self.assertIn("Codex reads only 32768", out)
+
     def test_check_the_projects_gate_does_not_run_is_named(self):
         gate = self.project / ".agents/validation.json"
         gate.parent.mkdir()
