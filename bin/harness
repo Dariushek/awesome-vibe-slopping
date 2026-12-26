@@ -81,6 +81,7 @@ class Target(str, Enum):
     AGENTS = "agents"
     CLAUDE = "claude"
     CLAUDE_PLUGIN = "claude-plugin"
+    CODEX = "codex"
     DEVIN = "devin"
 
 
@@ -99,6 +100,11 @@ HOOK_HOSTS = {
     Target.CLAUDE: HookHost(
         "hooks.json", "${CLAUDE_PLUGIN_ROOT}/hooks", ".claude/hooks", "$CLAUDE_PROJECT_DIR/.claude/hooks",
         CLAUDE_SETTINGS, key="hooks",
+    ),
+    # Codex sets no variable for the project, and starts hooks in the folder the session is in.
+    Target.CODEX: HookHost(
+        "codex.json", "{hooks_dir}", ".codex/hooks", "$(git rev-parse --show-toplevel)/.codex/hooks",
+        Path(".codex") / "hooks.json", key="hooks",
     ),
     # Devin CLI and Devin Desktop share one format.
     Target.DEVIN: HookHost(
@@ -125,7 +131,7 @@ class Run:
     dry = False
 
 
-DEFAULT_TARGETS = [Target.AGENTS, Target.CLAUDE, Target.DEVIN]
+DEFAULT_TARGETS = [Target.AGENTS, Target.CLAUDE, Target.CODEX, Target.DEVIN]
 
 
 def bundle_names():
@@ -1110,7 +1116,7 @@ def main(argv=None):
     sync.add_argument("project", nargs="?")
     sync.add_argument("bundles", nargs="*", help=f"defaults to bundles in {LOCK_FILE}")
     sync.add_argument("--all", action="store_true", help="resync every project synced from this machine")
-    sync.add_argument("--targets", help="comma separated: agents, claude, claude-plugin, devin")
+    sync.add_argument("--targets", help=f"comma separated: {', '.join(target.value for target in Target)}")
     add_write_flags(sync, "overwrite files changed in the project")
     sync.set_defaults(func=cmd_sync)
 

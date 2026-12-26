@@ -328,11 +328,47 @@ class SyncTest(ProjectCase):
 
         self.assertFalse((self.project / ".devin").exists())
 
-    def test_new_project_is_synced_for_devin_by_default(self):
+    def test_new_project_is_synced_for_every_agent_with_hooks_by_default(self):
         run("sync", str(self.project), "validation")
 
         self.assertTrue((self.project / ".devin/hooks.v1.json").is_file())
+        self.assertTrue((self.project / ".codex/hooks.json").is_file())
         self.assertEqual(self.agent_hook_commands(), ['sh "$CLAUDE_PROJECT_DIR/.claude/hooks/guard"'])
+
+    def codex_hooks(self):
+        return json.loads((self.project / ".codex/hooks.json").read_text())
+
+    def test_codex_target_runs_the_guard_from_any_folder_and_never_asks(self):
+        git(self.project, "init", "-q")
+        run("sync", str(self.project), "validation", "--targets", "agents,codex")
+        folder = self.project / "src"
+        folder.mkdir()
+        (group,) = self.codex_hooks()["hooks"]["PreToolUse"]
+        for tool in ("Bash", "apply_patch"):
+            self.assertRegex(tool, group["matcher"])
+
+        call = {"tool_name": "Bash", "tool_input": {"command": "rm ../.agents/validation.json"}, "cwd": str(folder)}
+        result = subprocess.run(
+            ["sh", "-c", group["hooks"][0]["command"]],
+            cwd=folder, input=json.dumps(call), capture_output=True, text=True,
+        )
+
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("ask the user", result.stderr)
+
+    def test_codex_target_keeps_the_projects_own_hooks_and_adds_ours_once(self):
+        own = {"description": "Ours", "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "mine"}]}]}}
+        (self.project / ".codex").mkdir()
+        (self.project / ".codex/hooks.json").write_text(json.dumps(own))
+
+        run("sync", str(self.project), "validation", "--targets", "agents,codex")
+        run("sync", str(self.project))
+        commands = [hook["command"] for group in self.codex_hooks()["hooks"]["PreToolUse"] for hook in group["hooks"]]
+        run("remove", str(self.project))
+
+        self.assertEqual(commands, ["mine", 'sh "$(git rev-parse --show-toplevel)/.codex/hooks/guard" --no-ask'])
+        self.assertEqual(self.codex_hooks(), own)
+        self.assertFalse((self.project / ".codex/hooks").exists())
 
     def test_devin_target_writes_the_agents_under_devins_tool_names(self):
         run("sync", str(self.project), "development", "--targets", "agents,devin")
@@ -2116,9 +2152,9 @@ class AnsibleGuardScriptTest(unittest.TestCase):
     def write(self, name, text):
         (self.root / name).write_text(text)
 
-    def call(self, command, tool="Bash"):
+    def call(self, command, *options, tool="Bash"):
         call = {"tool_name": tool, "cwd": str(self.root), "tool_input": {"command": command}}
-        return subprocess.run([sys.executable, str(ANSIBLE_GUARD)], input=json.dumps(call), capture_output=True, text=True)
+        return subprocess.run([sys.executable, str(ANSIBLE_GUARD), *options], input=json.dumps(call), capture_output=True, text=True)
 
     def assert_asks(self, command):
         result = self.call(command)
@@ -2186,10 +2222,9 @@ class AnsibleGuardScriptTest(unittest.TestCase):
         self.assert_allowed("deploy/notes.sh")
 
     def test_agent_that_cannot_run_a_script_that_applies_is_refused(self):
-        result = self.call("deploy/deploy.sh", tool="exec")
-
-        self.assertEqual(result.returncode, self.BLOCKED)
-        self.assertIn("ask the user", result.stderr)
+        for result in (self.call("deploy/deploy.sh", tool="exec"), self.call("deploy/deploy.sh", "--no-ask")):
+            self.assertEqual(result.returncode, self.BLOCKED)
+            self.assertIn("ask the user", result.stderr)
 
 
 SLN = (
@@ -2506,14 +2541,16 @@ class AfterEditTest(ProjectCase):
         self.assertEqual(self.file.read_text(), "x!")
         self.assertEqual((self.project / "src/b.cs").read_text(), "y!")
 
-    def test_devin_target_registers_the_hook_after_edits(self):
-        run("sync", str(self.project), "after-edit", "--targets", "devin")
+    def test_other_agents_get_the_hook_after_patches_and_at_the_end(self):
+        run("sync", str(self.project), "after-edit", "--targets", "codex,devin")
 
-        hooks = json.loads((self.project / ".devin/hooks.v1.json").read_text())
+        devin = json.loads((self.project / ".devin/hooks.v1.json").read_text())
+        codex = json.loads((self.project / ".codex/hooks.json").read_text())["hooks"]
 
-        self.assertIn("apply_patch", hooks["PostToolUse"][0]["matcher"])
-        self.assertIn("finish", hooks["Stop"][0]["hooks"][0]["command"])
-        self.assertTrue((self.project / ".devin/hooks/after-edit.py").is_file())
+        for agent, hooks in (("devin", devin), ("codex", codex)):
+            self.assertRegex("apply_patch", hooks["PostToolUse"][0]["matcher"])
+            self.assertIn("finish", hooks["Stop"][0]["hooks"][0]["command"])
+            self.assertTrue((self.project / f".{agent}/hooks/after-edit.py").is_file())
 
 
 if __name__ == "__main__":

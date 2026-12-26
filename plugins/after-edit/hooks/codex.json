@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"{hooks_dir}/after-edit\" edit"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"{hooks_dir}/after-edit\" finish",
+            "timeout": 900
+          }
+        ]
+      }
+    ]
+  }
+}

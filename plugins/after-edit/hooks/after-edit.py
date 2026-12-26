@@ -2,7 +2,7 @@
 """Run the project's commands on files the agent changed, such as formatters.
 
 Usage: after-edit [edit|finish], with the hook call as JSON on standard input,
-from Claude Code or Devin.
+from Claude Code, Codex or Devin.
 
 Commands come from .agents/after-edit.json:
 

@@ -13,7 +13,7 @@ plugins/<bundle>/                 one reusable unit, also a Claude Code plugin
   commands/<name>.md              slash commands
   githooks/<hook>                 git hooks, synced to .githooks/ in every target
   hooks/hooks.json + scripts      agent hooks for Claude Code
-  hooks/devin.json                the same hooks for Devin, optional
+  hooks/codex.json, devin.json    the same hooks for Codex and Devin, optional
   validation.json                 gate commands its checks need, sync warns when the project lacks one
   .mcp.json                       Claude Code only, plugin delivery only
 .claude-plugin/marketplace.json   lists every bundle
@@ -92,10 +92,11 @@ Always writes a generated block into the project's `AGENTS.md`. Everything outsi
 |-----------------|--------------------------------------------------------------------------|-------------------------------------------|
 | `agents`        | `.agents/skills/`                                                        | Codex, Cursor, Copilot, Gemini and others |
 | `claude`        | `@AGENTS.md` in `CLAUDE.md`, copies to `.claude/skills,agents,commands,hooks`, agent hooks in `.claude/settings.json` | Claude Code |
+| `codex`         | `.codex/hooks.json` and scripts in `.codex/hooks/`, for bundles with Codex hooks | Codex |
 | `devin`         | `.devin/hooks.v1.json` and scripts in `.devin/hooks/`, for bundles with Devin hooks. Agents in `.devin/agents/`, rebuilt from the bundle's agents on every sync | Devin Desktop, Devin CLI |
 | `claude-plugin` | `@AGENTS.md` in `CLAUDE.md`, enables plugins in `.claude/settings.json`  | Claude Code, auto-updates from GitHub     |
 
-Default `--targets agents,claude,devin`. A project synced before a target existed keeps its saved list; pass `--targets` once to change it. Use `claude-plugin` instead of `claude` to stop copying and track this repo live.
+Default `--targets agents,claude,codex,devin`. A project synced before a target existed keeps its saved list; pass `--targets` once to change it. Use `claude-plugin` instead of `claude` to stop copying and track this repo live.
 
 `.harness.json` records bundles, targets, source commit and a hash per file. Files changed in the project are skipped on resync unless `--force`.
 
@@ -174,6 +175,8 @@ CI checks neither commit messages nor pull request texts nor edited hooks.
 
 Devin Desktop and Devin CLI share one engine and get the guard through the `devin` target. Devin cannot ask the user from a hook, so a change that needs approval is refused there with a request to ask. Hooks do not run while a workspace is in Restricted Mode. The Hooks tab of the Customize page in Devin Desktop, or `/hooks` in the CLI, shows whether the guard is loaded. The subagent rules need the caller's name, which only Claude Code passes.
 
+Codex gets the guards through the `codex` target. It runs them only in a trusted project and only after the user reviews them with `/hooks`, again after every change. It cannot ask from a hook either, so what needs approval is refused there too.
+
 Devin gets the agents as translated copies, never written by hand: tool names become Devin's, such as `Bash` to `exec`, and `skills` becomes an instruction to load them, since Devin has no such field. `model` is left out, so Devin uses its default subagent model. `bin/harness check` fails on a tool with no Devin counterpart. Custom subagents are experimental in Devin.
 
 Nothing local is a wall: whoever owns the machine can skip a git hook. The agent hook closes that door for the agent, CI closes it for everyone. A project without CI has defaults, not guarantees.
@@ -212,7 +215,7 @@ The `after-edit` bundle runs the project's commands, such as formatters, on file
 - Commands that only fix belong here, their checks in `commit`, such as `dotnet format style --verify-no-changes`.
 - A `finish` command must work on code that does not build yet, such as `jb cleanupcode --no-build`. Otherwise it fails whenever the agent leaves a compile error.
 
-The hooks run these commands without asking, so the `validation` guard asks the user before an agent changes the file. Claude Code and Devin both run them, Devin through the `devin` target.
+The hooks run these commands without asking, so the `validation` guard asks the user before an agent changes the file. Claude Code, Codex and Devin run them, the last two through their targets. There `finish` runs only when the main agent stops.
 
 ## Global
 
