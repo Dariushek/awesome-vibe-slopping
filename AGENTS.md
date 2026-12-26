@@ -8,7 +8,8 @@ This repo is the harness source of truth. Layout and usage: README.md.
 - Agents: `agents/<name>.md` with `name` equal to the file stem and a `description`.
 - Nothing project-specific here. Project facts stay in the project's own AGENTS.md, outside the generated block.
 - Bump the bundle `version` on every change.
-- `bin/harness check` fails when a changed bundle has no version bump, also per commit with `--since <rev>`, a skill it refers to is outside the bundle and its dependencies, descriptions drift or `claude plugin validate` fails.
+- `bin/harness check` fails when a changed bundle has no version bump, also per commit with `--since <rev>`, a skill it refers to is outside the bundle and its dependencies, descriptions drift, copies of one file differ or `claude plugin validate` fails.
+- A file several bundles need, such as `hooks/shell_commands.py`, is an equal copy in each, since one plugin cannot reach into another.
 - Change `bin/harness` or a bundle script with a test in `tests/`.
 - `bin/harness` is Python standard library only.
 

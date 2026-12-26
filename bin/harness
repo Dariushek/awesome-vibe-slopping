@@ -307,10 +307,11 @@ def add_tree(files, src, dest, skip=()):
             continue
 
         rel = f"{dest}/{path.relative_to(src).as_posix()}"
-        if rel in files:
+        data = path.read_bytes()
+        if files.get(rel, data) != data:
             sys.exit(f"Two bundles provide {rel}")
 
-        files[rel] = path.read_bytes()
+        files[rel] = data
 
 
 def plan_files(bundles, targets, hook_bundles=None):
@@ -1003,6 +1004,19 @@ def check_bundle(name, names, skills, problems):
     check_version(name, problems)
 
 
+def check_copies(names, problems):
+    """Bundles may ship the same file, but only as equal copies: a sync writes both to one place."""
+    seen = {}
+    for name in names:
+        for kind in (*CLAUDE_KINDS, "hooks", "githooks"):
+            files = {}
+            add_tree(files, bundle_dir(name) / kind, kind, skip=HOOK_MANIFESTS)
+            for rel, data in files.items():
+                first, known = seen.setdefault(rel, (name, data))
+                if data != known:
+                    problems.append(f"plugins/{name}/{rel}: differs from plugins/{first}/{rel}")
+
+
 def check_marketplace(names, problems):
     listed = {p["name"]: p for p in read_json(MARKETPLACE_FILE).get("plugins", [])}
     readme = read_text(README_FILE)
@@ -1043,6 +1057,7 @@ def cmd_check(args):
     for name in names:
         check_bundle(name, names, skills, problems)
 
+    check_copies(names, problems)
     check_marketplace(names, problems)
     check_plugins(problems)
     if args.since:

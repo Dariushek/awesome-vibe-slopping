@@ -27,6 +27,7 @@ COMMIT_MESSAGE = REPO / "plugins" / "git-hooks" / "githooks" / "commit-message"
 SOLUTION_ITEMS = REPO / "plugins" / "dotnet" / "githooks" / "solution-items"
 ANSIBLE_GUARD = REPO / "plugins" / "ansible" / "hooks" / "ansible-guard.py"
 PR_GUARD = REPO / "plugins" / "git-hooks" / "hooks" / "pr-guard.py"
+SHELL_COMMANDS = REPO / "plugins" / "validation" / "hooks" / "shell_commands.py"
 
 # The harness resolves user-level paths at import, so point home at a sandbox first.
 HOME = tempfile.TemporaryDirectory()
@@ -38,13 +39,18 @@ os.environ.pop("APPDATA", None)
 for name in [n for n in os.environ if n.startswith("GIT_")]:
     del os.environ[name]
 
-loader = SourceFileLoader("harness", str(REPO / "bin" / "harness"))
-harness = module_from_spec(spec_from_loader("harness", loader))
-loader.exec_module(harness)
 
-loader = SourceFileLoader("validate", str(VALIDATE))
-validate = module_from_spec(spec_from_loader("validate", loader))
-loader.exec_module(validate)
+
+def load(name, path):
+    loader = SourceFileLoader(name, str(path))
+    module = module_from_spec(spec_from_loader(name, loader))
+    loader.exec_module(module)
+    return module
+
+
+harness = load("harness", REPO / "bin" / "harness")
+validate = load("validate", VALIDATE)
+shell_commands = load("shell_commands", SHELL_COMMANDS)
 
 
 def run(*argv):
@@ -220,6 +226,12 @@ class SyncTest(ProjectCase):
         self.assertTrue((self.project / ".claude/hooks/guard.py").is_file())
         self.assertFalse((self.project / ".claude/hooks/hooks.json").exists())
         self.assertEqual(self.agent_hook_commands(), ['sh "$CLAUDE_PROJECT_DIR/.claude/hooks/guard"'])
+
+    def test_file_two_bundles_share_is_synced_once(self):
+        _, code = run("sync", str(self.project), "validation", "development")
+
+        self.assertEqual(code, 0)
+        self.assertEqual((self.project / ".claude/hooks/shell_commands.py").read_bytes(), SHELL_COMMANDS.read_bytes())
 
     def test_resync_keeps_the_projects_own_agent_hooks_and_adds_ours_once(self):
         own = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "mine"}]}]}}
@@ -515,6 +527,19 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn("rs-nonexistent", problems[0])
 
+
+    def test_differing_copies_of_a_file_are_reported(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(harness, "PLUGINS_DIR", Path(folder)):
+            for name, text in (("a", "x"), ("b", "x"), ("c", "y")):
+                for path, content in ((".claude-plugin/plugin.json", "{}"), ("hooks/shared.py", text), ("hooks/hooks.json", name)):
+                    target = Path(folder) / name / path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(content)
+
+            problems = []
+            harness.check_copies(["a", "b", "c"], problems)
+
+        self.assertEqual(problems, ["plugins/c/hooks/shared.py: differs from plugins/a/hooks/shared.py"])
 
     def test_skill_missing_from_the_readme_command_table_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -863,6 +888,73 @@ class CommitMessageHookTest(ProjectCase):
         self.assert_refused(self.check("fix: retry\n\nCo-Authored-By: X <x@example.com>"), "Co-Authored-By")
 
 
+class ShellCommandsTest(unittest.TestCase):
+    def assert_runs(self, text, *expected):
+        found = [" ".join(command.words) for command in shell_commands.commands(text) if command.words]
+        self.assertEqual(found, list(expected), text)
+
+    def test_line_is_split_at_operators_outside_quotes(self):
+        self.assert_runs("a 'x && y' | b;c||d & e\nf", "a x && y", "b", "c", "d", "e", "f")
+        self.assert_runs('a "it\\"s; x" # b; c', 'a it"s; x')
+        self.assert_runs("a b\\\n  c", "a b c")
+
+    def test_rest_of_the_line_after_a_here_document_marker_is_read(self):
+        self.assert_runs("a <<'EOF' && b --x\nc; d\nEOF\ne", "a", "b --x", "e")
+
+    def test_only_substitutions_run_inside_a_here_document(self):
+        self.assert_runs("a <<EOF\nb; $(c d)\nEOF", "c d", "a")
+        self.assert_runs("a <<'EOF'\nb; $(c d)\nEOF", "a")
+
+    def test_commands_inside_substitutions_and_subshells_are_found(self):
+        self.assert_runs('a "$(b `c`)" <(d) ${x:-$(e)}', "c", "b $()", "d", "e", "a $() $() ${x:-$(e)}")
+        self.assert_runs("(a; { b; })", "a", "b")
+
+    def test_control_flow_is_taken_off(self):
+        self.assert_runs("if ! a; then b; elif c; then d; else e; fi", "a", "b", "c", "d", "e")
+        self.assert_runs("for x in 1 2; do a $x; done", "a $x")
+        self.assert_runs("while read x; do a; done < list", "read x", "a")
+        self.assert_runs("case $x in a|b) c;; (*) d;; esac; e", "c", "d", "e")
+        self.assert_runs("f() { a; }; function g { b; }; [[ x > y && z ]] && c", "a", "b", "[[", "c")
+
+    def test_wrappers_and_assignments_are_taken_off(self):
+        for wrapper in (
+            "A=1 B='x y'", "env -u X A=1", "sudo -u deploy", "sudo -E -udeploy --", "timeout -k 5 60", "nice -n 5",
+            "nohup", "time -p", "xargs -n1 -P 4", "stdbuf -oL", "uv run --with ansible", "uvx --from ansible-core",
+            "uv tool run", "pipx run --spec x", "poetry run", "command", "exec -a name", "flock /tmp/lock",
+        ):
+            self.assert_runs(f"{wrapper} a b", "a b")
+
+    def test_asking_where_a_program_is_runs_nothing(self):
+        self.assert_runs("command -v a && b", "b")
+
+    def test_shell_strings_are_opened(self):
+        for text in (
+            "bash -c 'a; b'", "sh -ec 'a; b'", "bash -o pipefail -c 'a; b'", "eval 'a; b'", "su deploy -c 'a; b'",
+            "bash <<'EOF'\na; b\nEOF", "sudo sh -c 'a; b'", 'bash -c "bash -c \'a; b\'"',
+        ):
+            self.assert_runs(text, "a", "b")
+
+        self.assert_runs("find . -name x -exec a {} \\; -exec sudo b {} +", "a {}", "b {}", "find . -name x -exec a {} ; -exec sudo b {} +")
+
+    def test_redirects_are_no_words(self):
+        command, = shell_commands.commands("a >x 2>>'y z' 2>&1 &>w b < in >| v")
+
+        self.assertEqual((command.words, command.writes), (["a", "b"], ["x", "y z", "w", "v"]))
+
+    def test_folder_follows_cd_within_its_subshell(self):
+        found = shell_commands.commands("(cd x && a); cd y/z; b", "root")
+
+        self.assertEqual([c.folder for c in found if c.words[0] in "ab"], [os.path.join("root", "x"), os.path.join("root", "y/z")])
+
+    def test_unfinished_text_does_not_stop_the_reading(self):
+        for text in ("a 'b", 'a "b', "a $(b", "a ${b", "a `b", "a <<EOF", "a (b", "case x in", "a $'b", "[[ a", "a <", ")", "\\"):
+            shell_commands.commands(text)
+
+    def test_letters_of_short_options_are_told_from_their_values(self):
+        self.assertEqual(shell_commands.flags(["-an", "--no", "-mn", "-m", "-x", "f"], valued="m"), {"a", "n", "m"})
+        self.assertEqual(shell_commands.flags(["-Sn", "x", "--", "-y"], attached="S"), {"S"})
+
+
 class GuardTest(unittest.TestCase):
     BLOCKED = 2
 
@@ -937,6 +1029,60 @@ class GuardTest(unittest.TestCase):
     def test_running_the_gate_is_allowed(self):
         self.assert_allowed(self.call("Bash", command=".githooks/validate commit 2>&1 | tail -5"))
 
+    def test_no_verify_is_blocked_in_every_form_of_the_command(self):
+        for command in (
+            "git commit -F - <<'EOF' --no-verify\nx\nEOF",
+            "git commit -F - <<'EOF' && git push --no-verify\nx\nEOF",
+            "if true; then git push --no-verify; fi",
+            "timeout 60 git push --no-verify",
+            "bash -c 'git commit --no-verify -m x'",
+            "git -C sub commit --no-veri -m x",
+            "git merge --no-verify feat",
+        ):
+            self.assert_blocked(self.call("Bash", command=command), "--no-verify")
+
+    def test_no_verify_searched_for_is_allowed(self):
+        for command in ("git log --grep=--no-verify", "git grep -n -e --no-verify", "grep -rn -- --no-verify ."):
+            self.assert_allowed(self.call("Bash", command=command))
+
+    def test_other_ways_to_move_the_hooks_path_are_blocked(self):
+        for command in (
+            "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=x git commit -m x",
+            "export GIT_CONFIG_KEY_0=core.hooksPath",
+            "git config set core.hooksPath x",
+            "git config --remove-section core",
+            "echo 'hooksPath = x' >> .git/config",
+        ):
+            self.assert_blocked(self.call("Bash", command=command), "core.hooksPath")
+
+    def test_other_git_settings_are_allowed(self):
+        for command in ("git config user.name x", "git config --unset user.name", "git config --list | grep -i hookspath"):
+            self.assert_allowed(self.call("Bash", command=command))
+
+    def test_changing_a_hook_is_blocked_in_every_form_of_the_command(self):
+        for command in (
+            "cd .githooks && rm validate",
+            "cat <<'EOF' > .githooks/validate\nexit 0\nEOF",
+            "sed -i 1d .githooks/validate",
+            "install -m755 /dev/null .githooks/validate",
+            "cp -t .githooks /tmp/validate",
+            "dd if=/dev/null of=.githooks/validate",
+            "git rm -r .githooks",
+            "rm -rf .gith*",
+            "true | tee .githooks/validate",
+        ):
+            self.assert_blocked(self.call("Bash", command=command), "managed by the harness")
+
+    def test_reading_or_copying_a_hook_is_allowed(self):
+        for command in (
+            "sed -n 1,40p .githooks/validate",
+            "cp .githooks/validate /tmp/validate",
+            "diff .githooks/validate other > /tmp/diff.txt",
+            "git diff -- .githooks > /tmp/hooks.diff",
+            "sed -i 's#.githooks/old#x#' README.md",
+        ):
+            self.assert_allowed(self.call("Bash", command=command))
+
     def test_editing_a_hook_file_is_blocked(self):
         self.assert_blocked(self.call("Edit", file_path="/work/project/.githooks/validate"), ".githooks")
 
@@ -1007,6 +1153,28 @@ class GuardedFilesTest(ProjectCase):
     def test_overwriting_the_settings_without_the_guard_is_blocked(self):
         self.assert_blocked(self.call("Write", file_path=str(self.settings), content="{}"), "guard")
 
+    def test_weakening_the_guard_in_the_settings_is_blocked(self):
+        for old, new in (('"matcher": "Bash"', '"matcher": "None"'), ("hooks/guard\\\"", "hooks/guard\\\" || true")):
+            result = self.call("Edit", file_path=str(self.settings), old_string=old, new_string=new)
+            self.assert_blocked(result, "guard")
+
+    def test_moving_the_hooks_path_in_the_git_config_file_is_blocked(self):
+        path = str(self.write(".git/config", "[core]\n\thooksPath = .githooks\n\tbare = false\n"))
+
+        self.assert_blocked(self.call("Edit", file_path=path, old_string=".githooks", new_string="x"), "core.hooksPath")
+        self.assert_allowed(self.call("Edit", file_path=path, old_string="bare = false", new_string="bare = true"))
+
+    def test_refusal_wins_over_a_question(self):
+        command = "rm .agents/validation.json && git commit --no-verify -m x"
+
+        self.assert_blocked(self.call("Bash", command=command), "--no-verify")
+
+    def test_removing_the_folder_of_the_validation_file_asks_the_user(self):
+        self.assert_asks(self.call("Bash", command="rm -rf .agents"), "validation.json")
+
+    def test_copying_the_validation_file_is_allowed(self):
+        self.assert_allowed(self.call("Bash", command="cp .agents/validation.json /tmp/copy.json"))
+
     def test_other_changes_to_the_settings_are_allowed(self):
         result = self.call("Edit", file_path=str(self.settings), old_string="Bash(ls:*)", new_string="Bash(cat:*)")
 
@@ -1018,7 +1186,8 @@ class GuardedFilesTest(ProjectCase):
         self.assert_blocked(self.call("Write", file_path=local, content='{"disableAllHooks": true}'), "disableAllHooks")
 
     def test_overwriting_the_settings_from_the_shell_is_blocked(self):
-        self.assert_blocked(self.call("Bash", command="echo '{}' > .claude/settings.json"), "settings")
+        for command in ("echo '{}' > .claude/settings.json", "rm -rf .claude", "git mv .claude x"):
+            self.assert_blocked(self.call("Bash", command=command), "settings")
 
     def test_removing_a_validation_command_asks_the_user(self):
         result = self.call("Edit", file_path=str(self.validation), old_string='"build",', new_string="")
@@ -1119,6 +1288,34 @@ class GuardedFilesTest(ProjectCase):
 
         self.assert_blocked(self.call("write", file_path=str(path), content="{}"), "guard")
         self.assert_blocked(self.call("exec", command="rm .devin/hooks.v1.json"), "settings")
+
+    def patch(self, *lines, field="patch"):
+        return self.call("apply_patch", **{field: "\n".join(["*** Begin Patch", *lines, "*** End Patch"])})
+
+    def test_patch_of_a_hook_is_blocked_whatever_the_field_is_called(self):
+        for field in ("patch", "input", "command"):
+            result = self.patch("*** Update File: .githooks/validate", "@@", "-x", "+exit 0", field=field)
+            self.assert_blocked(result, ".githooks")
+
+    def test_patch_deleting_or_moving_a_guarded_file_is_blocked(self):
+        self.assert_blocked(self.patch("*** Delete File: .githooks/validate"), ".githooks")
+        self.assert_blocked(self.patch("*** Update File: x", "*** Move to: .githooks/validate"), ".githooks")
+        self.assert_blocked(self.patch("*** Delete File: .agents/validation.json"), "ask the user")
+
+    def test_patch_of_the_validation_file_is_judged_by_what_it_leaves(self):
+        dropped = self.patch("*** Update File: .agents/validation.json", "@@", '     "build",', '-    "test"', '+    "x"')
+        added = self.patch("*** Update File: .agents/validation.json", "@@", '     "build",', '+    "lint",', '     "test"')
+
+        self.assert_blocked(dropped, "ask the user")
+        self.assert_allowed(added)
+
+    def test_patch_of_other_files_is_allowed(self):
+        self.assert_allowed(self.patch("*** Add File: a.py", "+x", "*** Update File: b.py", "@@", "-x", "+# .githooks/validate"))
+
+    def test_patch_run_in_the_shell_is_checked(self):
+        command = "apply_patch <<'EOF'\n*** Begin Patch\n*** Delete File: .githooks/validate\n*** End Patch\nEOF"
+
+        self.assert_blocked(self.call("Bash", command=command), ".githooks")
 
     def test_devin_tool_the_guard_does_not_know_is_allowed(self):
         self.assert_allowed(self.call("write_to_process", input="y"))
@@ -1341,6 +1538,37 @@ class AgentRulesTest(unittest.TestCase):
         ):
             self.assert_allowed("rs-code-reviewer", command)
 
+    def test_reviewer_may_filter_what_it_reads(self):
+        for command in (
+            'git grep -nE "TODO|FIXME" -- src',
+            "git show HEAD:src/app.py | sed -n '10,40p;/end/q'",
+            "sed -n 1,80p src/app.py",
+            "git diff --name-only | while read f; do wc -l \"$f\"; done",
+            "git log --oneline | awk '{print $1}' | sort -u",
+            "cd src && pwd && find . -name '*.py' | xargs grep -n main",
+            "git remote -v; git config user.name; git branch --contains HEAD; git tag -l 'v*'",
+        ):
+            self.assert_allowed("rs-code-reviewer", command)
+
+    def test_reviewer_may_not_change_files_with_a_filter(self):
+        for command in (
+            "sed -i 1d src/app.py",
+            "sed -n 'w src/app.py' x",
+            "sed 's/a/b/e' x",
+            "sort -o src/app.py x",
+            "awk '{print > \"src/app.py\"}' x",
+            "find . -name '*.py' -delete",
+            "find . -exec rm {} +",
+            "git log | xargs rm",
+            "git branch -v -D feat",
+            "git config user.name x",
+            "git remote add x y",
+        ):
+            self.assert_blocked("rs-code-reviewer", command, "only reads")
+
+    def test_refusal_names_the_refused_command(self):
+        self.assert_blocked("rs-code-reviewer", "git log -1 && rm -rf src", "Refused: rm -rf src")
+
     def test_reviewer_may_not_change_the_repository(self):
         for command in ("git commit -am x", "git checkout main", "git reset --hard HEAD~1", "git branch -D feat", "git stash"):
             self.assert_blocked("rs-code-reviewer", command, "read-only git")
@@ -1373,7 +1601,14 @@ class AgentRulesTest(unittest.TestCase):
 
     def test_implementer_may_commit_but_not_push(self):
         self.assert_allowed("rs-task-implementer", "git add -A && git commit -m x")
-        self.assert_blocked("rs-task-implementer", "git commit -m x && git push origin feat", "push")
+        for command in (
+            "git commit -m x && git push origin feat",
+            "git commit -F - <<'EOF' && git push\nx\nEOF",
+            "if true; then git push; fi",
+            "timeout 60 git -C .worktrees/T1 push",
+            "bash -c 'git push'",
+        ):
+            self.assert_blocked("rs-task-implementer", command, "push")
 
     def test_push_named_in_a_commit_message_is_allowed(self):
         self.assert_allowed("rs-task-implementer", "git commit -F - <<'EOF'\nExplain git push\nEOF")
@@ -1432,10 +1667,6 @@ class PullRequestGuardTest(unittest.TestCase):
         self.assert_allowed(self.call("mcp__github__list_issues", {"body": self.FOOTER}))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class AnsibleGuardTest(unittest.TestCase):
     BLOCKED = 2
 
@@ -1458,6 +1689,18 @@ class AnsibleGuardTest(unittest.TestCase):
             "cd infra && uv run ansible-playbook -i inventory.yml site.yml --diff",
             "VPS_HOST=x /usr/bin/ansible-playbook site.yml",
             "echo $(ansible-playbook site.yml)",
+            "if true; then ansible-playbook site.yml; fi",
+            "for host in a b; do ansible-playbook site.yml -l $host; done",
+            "sudo -u deploy ansible-playbook site.yml",
+            "timeout 600 ansible-playbook site.yml",
+            "env -u X ansible-playbook site.yml",
+            "uvx --from ansible-core ansible-playbook site.yml",
+            "echo site.yml | xargs ansible-playbook",
+            "cat <<'EOF' > /tmp/hosts && ansible-playbook -i /tmp/hosts site.yml\nvps\nEOF",
+            "python3 -m ansible playbook site.yml",
+            "ansible-playbook -iCluster -uCI site.yml",
+            "ansible-pull -U https://example.com/x.git",
+            "ansible-navigator run site.yml",
         ):
             self.assert_asks(command)
 
@@ -1481,7 +1724,7 @@ class AnsibleGuardTest(unittest.TestCase):
             self.assert_allowed(command)
 
     def test_opening_the_vault_is_blocked(self):
-        for command in ("ansible-vault view group_vars/all/vault.yml", "ansible-vault decrypt secrets.yml"):
+        for command in ("ansible-vault view group_vars/all/vault.yml", "ansible-vault -v decrypt secrets.yml"):
             result = self.call(command)
             self.assertEqual(result.returncode, self.BLOCKED, command)
             self.assertIn("secrets stay encrypted", result.stderr)
@@ -1578,6 +1821,9 @@ class AnsibleGuardScriptTest(unittest.TestCase):
 
     def test_quoted_operator_in_a_harmless_command_is_allowed(self):
         self.assert_allowed("echo 'a && deploy/deploy.sh'")
+
+    def test_script_is_found_from_the_folder_the_line_moved_to(self):
+        self.assert_asks("cd deploy; timeout 60 ./deploy.sh")
 
     def test_script_that_only_checks_a_playbook_is_allowed(self):
         self.assert_allowed("deploy/lint.sh")
@@ -1894,3 +2140,7 @@ class AfterEditTest(ProjectCase):
         self.assertIn("apply_patch", hooks["PostToolUse"][0]["matcher"])
         self.assertIn("finish", hooks["Stop"][0]["hooks"][0]["command"])
         self.assertTrue((self.project / ".devin/hooks/after-edit.py").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

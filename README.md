@@ -147,7 +147,7 @@ A command can take only the changed files:
 | Files outside projects shown in the .NET solution | `.githooks/solution-items`, from the `dotnet` bundle, as a `commit` command | With `--no-verify` |
 | Spec and plan structure | `.githooks/check-specs`, from the `development` bundle, as a `commit` command | With `--no-verify` |
 | `--no-verify`, changes to `core.hooksPath`, `.githooks/` or `.claude/hooks/`, taking the guard out of the agent settings | An agent hook, from the `validation` bundle | By a human, and by agents without tool hooks |
-| Subagents kept to their role: the code reviewer to read-only git, the verifier and the gate runner to no git changes, the task implementer to no push | An agent hook, from the `development` bundle | By agents without tool hooks |
+| Subagents kept to their role: the code reviewer to reading, the verifier and the gate runner to no git changes, the task implementer to no push | An agent hook, from the `development` bundle | By agents without tool hooks |
 | Applying a playbook or a changing ad hoc command, which asks the user; opening the vault, which is refused | An agent hook, from the `ansible` bundle | By agents without tool hooks |
 | Removing or changing a command in `.agents/validation.json` | The agent hook from the `validation` bundle, which asks the user | By a human, and by agents without tool hooks |
 | Any change to the commands in `.agents/after-edit.json` | The agent hook from the `validation` bundle, which asks the user | By a human, and by agents without tool hooks |
