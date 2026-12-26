@@ -632,11 +632,28 @@ class CheckTest(unittest.TestCase):
             (Path(tmp) / "rule.md").write_text("Run rs-spec, then rs-nonexistent.")
             problems = []
 
-            harness.check_references(Path(tmp), {"rs-spec"}, problems)
+            harness.check_references(Path(tmp), {"rs-spec"}, set(), problems)
 
         self.assertEqual(len(problems), 1)
         self.assertIn("rs-nonexistent", problems[0])
 
+    def test_skill_without_a_prefix_is_reported_when_the_bundle_cannot_reach_it(self):
+        texts = {
+            "plain": "Open it with the playwright skill.",
+            "quoted": "Open it with the `playwright` skill.",
+            "preloaded": "---\nname: x\nskills: playwright\n---\n",
+            "tool": "Install playwright. This skill does not need another skill.",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in texts.items():
+                (Path(tmp) / f"{name}.md").write_text(text)
+
+            unreachable, reachable = [], []
+            harness.check_references(Path(tmp), set(), {"playwright"}, unreachable)
+            harness.check_references(Path(tmp), {"playwright"}, {"playwright"}, reachable)
+
+        self.assertEqual([Path(p.partition(": ")[0]).stem for p in unreachable], ["plain", "preloaded", "quoted"])
+        self.assertEqual(reachable, [])
 
     def test_differing_copies_of_a_file_are_reported(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(harness, "PLUGINS_DIR", Path(folder)):

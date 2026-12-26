@@ -73,6 +73,8 @@ OPTIONAL_BUNDLES = set().union(*EXCLUSIVE_BUNDLES)
 PLUGIN_VALIDATOR = "claude"
 FRONTMATTER_FENCE = "---"
 SKILL_REFERENCE = re.compile(r"\brs-[a-z0-9]+(?:-[a-z0-9]+)*\b")
+# Without the prefix a skill shares its name with a tool, so only "the playwright skill" names one.
+PLAIN_SKILL_REFERENCE = re.compile(r"([a-z0-9-]+)`? skill\b")
 DIRTY_SUFFIX = "-dirty"
 ENCODING = "utf-8"
 
@@ -969,10 +971,17 @@ def unbumped_commits(base, root=REPO):
     return problems
 
 
-def check_references(root, known, problems):
+def references(path, skills):
+    """Skills and agents a file names in its text or preloads. `skills` are those of all bundles."""
+    text = read_text(path)
+    plain = skills.intersection(PLAIN_SKILL_REFERENCE.findall(text))
+    return {*SKILL_REFERENCE.findall(text), *plain, *listed(frontmatter(path).get("skills", ""))}
+
+
+def check_references(root, known, skills, problems):
     for path in sorted(root.rglob("*.md")):
-        for reference in sorted(set(SKILL_REFERENCE.findall(read_text(path))) - known):
-            problems.append(f"{path}: {reference} is no skill or agent")
+        for name in sorted(references(path, skills) - known):
+            problems.append(f"{path}: {name} is no skill or agent of the bundle or its dependencies")
 
 
 def provided(name):
@@ -1013,16 +1022,12 @@ def check_bundle(name, names, skills, problems):
     for agent in sorted((root / "agents").glob("*.md")):
         check_named(agent, agent.stem, problems)
         check_agent_tools(agent, problems)
-        preloaded = frontmatter(agent).get("skills", "")
-        for skill in (s.strip() for s in preloaded.split(",") if s.strip()):
-            if skill not in skills:
-                problems.append(f"{agent}: preloads unknown skill {skill}")
 
     for rule in sorted((root / "rules").glob("*.md")):
         if not read_text(rule).startswith("## "):
             problems.append(f"{rule}: must start with a ## heading")
 
-    check_references(root, reachable(name), problems)
+    check_references(root, reachable(name), skills, problems)
     check_version(name, problems)
 
 
