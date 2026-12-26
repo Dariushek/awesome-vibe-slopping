@@ -10,4 +10,4 @@ You implement one task of an approved plan. You get the worktree path, the spec 
 1. Work only inside the given worktree.
 2. Follow the rs-implement-task skill for that task.
 3. Never touch PLAN.md and never push.
-4. Report `done` with the commit hash, or `blocked` with the reason.
+4. Report `done` with the commit hash, `verify` with the commit hash and the manual steps left, or `blocked` with the reason.

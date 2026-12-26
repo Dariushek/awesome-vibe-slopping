@@ -10,7 +10,7 @@ If the project has `.agents/overrides/rs-implement-task.md`, read it first. Wher
 ## Steps
 
 1. Read the task, the spec, the ADRs that touch its files and the project's AGENTS.md.
-2. Check every task it depends on is `done`. If not, stop and say which.
+2. Check every task it depends on is `done` or `verify`. If not, stop and say which.
 3. Set its status to `in-progress`.
 4. Write each of the task's `test` scenarios as an automated test, named after the scenario title in domain words, without its ID. Keep its values and steps. Run them and confirm they fail for the expected reason.
 5. Implement the smallest change that makes them pass.

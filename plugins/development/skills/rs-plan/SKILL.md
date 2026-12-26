@@ -51,6 +51,7 @@ When an approved spec was changed with rs-spec, set the plan to `Draft` and brin
 - Rewrite `todo` and `blocked` tasks the change touches.
 - Never rewrite a `done` or `verify` task. Add a new task for what must change in its code.
 - Add tasks for new scenarios, drop tasks whose scenarios are gone.
+- When the plan's branch is already merged, create a new one from the main branch and put its name in place of the old one. `- Branch:` names one branch, the one rs-run-plan looks for.
 
 Show the changes, get approval, set `Approved` and commit spec and plan together.
 

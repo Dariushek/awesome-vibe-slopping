@@ -13,13 +13,18 @@ If the project has `.agents/overrides/rs-check-and-commit.md`, read it first. Wh
 
    ```json
    {
-     "commit": ["<build>", "<static analysis>", "<tests>", "{python} .githooks/check-specs {changed:docs/specs/*}"],
+     "commit": [
+       {"command": "<build>", "paths": ["!docs/*", "!*.md"]},
+       {"command": "<tests>", "paths": ["!docs/*", "!*.md"]},
+       "<static analysis>",
+       "{python} .githooks/check-specs {changed:docs/specs/*}"
+     ],
      "push": ["<slow tests>"],
      "run": {"start": "<start the app>", "url": "<where it answers>"}
    }
    ```
 
-   `push` commands run before a push, or when the caller asks for the full gate. `run` serves agent checks; leave it out when there is no app to start.
+   `push` commands run before a push, or when the caller asks for the full gate. A command with `paths` is skipped while the files they match are the same as when it last passed, so leave out what cannot break it. `run` serves agent checks; leave it out when there is no app to start.
 
 2. Check `git status` and the diff. Only the intended change belongs in the commit. Never stage or revert unrelated changes.
 3. Review the diff against the project's rules, ADRs and, for UI changes, its design system. Fix what breaks them.
