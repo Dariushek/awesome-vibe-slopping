@@ -17,6 +17,37 @@
           "command": "sh \"${DEVIN_PROJECT_DIR:-.}/.devin/hooks/guard\""
         }
       ]
+    },
+    {
+      "matcher": "^exec$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "sh \"${DEVIN_PROJECT_DIR:-.}/.devin/hooks/after-edit\" record"
+        }
+      ]
+    }
+  ],
+  "PostToolUse": [
+    {
+      "matcher": "^(write|edit|apply_patch|notebook_edit)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "sh \"${DEVIN_PROJECT_DIR:-.}/.devin/hooks/after-edit\" edit"
+        }
+      ]
+    }
+  ],
+  "Stop": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "sh \"${DEVIN_PROJECT_DIR:-.}/.devin/hooks/after-edit\" finish",
+          "timeout": 900
+        }
+      ]
     }
   ]
 }

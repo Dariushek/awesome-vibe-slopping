@@ -1,9 +1,10 @@
 {
   "source": "Dariushek/awesome-vibe-slopping",
-  "commit": "ae825f4",
+  "commit": "1d3b95d",
   "bundles": [
     "git-hooks",
-    "validation"
+    "validation",
+    "after-edit"
   ],
   "targets": [
     "agents",
@@ -23,7 +24,7 @@
     ".githooks/pre-commit": "d5bdccba7b4ac09cdaf13cd6a9eb25b65b14f47dc23b8a23034cb1722f8cbf39",
     ".githooks/pre-merge-commit": "d5bdccba7b4ac09cdaf13cd6a9eb25b65b14f47dc23b8a23034cb1722f8cbf39",
     ".githooks/pre-push": "e1b1919e71aff8db3068aad4e66dcf70962aa2862b68af6d49f2124b931d3a34",
-    ".githooks/validate": "85004acf07882f2690131cf1f7785bee5ef615f963bfc80bf2522ddc51c77275",
+    ".githooks/validate": "ee61b34246cd2a233105ac8eb0083395d108ed57d33b2eee43824708dec75b62",
     ".claude/hooks/guard": "dc2fa2cd93e332894b8a51beb1f861bbe6781fbad1bfba4de238d3e163657c01",
     ".claude/hooks/guard.py": "180c7e6d671cf1e7084f4a13ff3ad234931a451709cf7d16ea185994b4e5ad82",
     ".claude/hooks/shell_commands.py": "e9d62127a79ab81e8a8aa1fce57a74c84ec78218f15125386fabeef5acf22eed",
@@ -32,6 +33,12 @@
     ".codex/hooks/shell_commands.py": "e9d62127a79ab81e8a8aa1fce57a74c84ec78218f15125386fabeef5acf22eed",
     ".devin/hooks/guard": "dc2fa2cd93e332894b8a51beb1f861bbe6781fbad1bfba4de238d3e163657c01",
     ".devin/hooks/guard.py": "180c7e6d671cf1e7084f4a13ff3ad234931a451709cf7d16ea185994b4e5ad82",
-    ".devin/hooks/shell_commands.py": "e9d62127a79ab81e8a8aa1fce57a74c84ec78218f15125386fabeef5acf22eed"
+    ".devin/hooks/shell_commands.py": "e9d62127a79ab81e8a8aa1fce57a74c84ec78218f15125386fabeef5acf22eed",
+    ".claude/hooks/after-edit": "cbab7da216448b9e7fac653727849d91049c152926df89131096cdb9d40b8783",
+    ".claude/hooks/after-edit.py": "f0d2c3ad3a8df5cc7fdb0c1e82eed978897aec6689daf98d0c84f77631997956",
+    ".codex/hooks/after-edit": "cbab7da216448b9e7fac653727849d91049c152926df89131096cdb9d40b8783",
+    ".codex/hooks/after-edit.py": "f0d2c3ad3a8df5cc7fdb0c1e82eed978897aec6689daf98d0c84f77631997956",
+    ".devin/hooks/after-edit": "cbab7da216448b9e7fac653727849d91049c152926df89131096cdb9d40b8783",
+    ".devin/hooks/after-edit.py": "f0d2c3ad3a8df5cc7fdb0c1e82eed978897aec6689daf98d0c84f77631997956"
   }
 }

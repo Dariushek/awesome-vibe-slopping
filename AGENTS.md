@@ -26,4 +26,10 @@ This repo is the harness source of truth. Layout and usage: README.md.
 - A command can take only the changed files: `{changed}` or `{changed:*.cs,*.ts}` in it is replaced with them, and the command is skipped when there are none. In CI it means every tracked file. Use it for formatters and per-file linters, never for builds, tests or analysis that spans files.
 - A command can name the files it depends on: `{"command": "dotnet test", "paths": ["!docs/*", "!*.md"]}`. It is skipped while they are the same as when it last passed. Leave out what cannot matter, and give commands that build on each other the same `paths`.
 - `{python}` in a command is the interpreter running the hook. Use it to run Python scripts, so they run the same on every system.
+
+## After edit
+
+- Hooks run the project's formatters from `.agents/after-edit.json`: `edit` after each edit, `finish` when an agent or a subagent ends its turn.
+- Commit what they change as it is, even in lines you did not write. Never undo it, and never tell a subagent to.
+- In an agent without these hooks, run the `finish` commands yourself on the files you changed, before the last commit.
 <!-- harness:end -->
