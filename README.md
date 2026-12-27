@@ -204,18 +204,22 @@ The `after-edit` bundle runs the project's commands, such as formatters, on file
   "edit": ["dotnet format whitespace --folder --include {changed:*.cs}"],
   "finish": [
     "dotnet format style --severity info --include {changed:*.cs}",
-    "dotnet jb cleanupcode App.slnx --profile=\"Built-in: Full Cleanup\" --no-build --include={changed:*.cs:;}"
+    "dotnet jb cleanupcode App.slnx --profile=\"Built-in: Full Cleanup\" --no-build --include={changed:*.cs:;}",
+    "dotnet format whitespace --include {changed:*.cs}"
   ]
 }
 ```
 
 - `edit` runs after each edit, on that file, in the repository or worktree holding it. Keep it fast, since the agent waits every time. A failing command never blocks; its output goes back to the agent. A plain list is the `edit` list.
-- `finish` runs in order when the agent or a subagent ends its turn, on every file it edited that turn, committed or not, and for the main agent on every file changed since `HEAD`. Each worktree runs with its own `.agents/after-edit.json` when it has one. It does not run again until the tree changes. A failing command sends the agent back once with its output, and so does a change to a committed file, so the agent commits it.
+- `finish` runs in order when the agent or a subagent ends its turn, in every repository or worktree where it edited a file or committed. For the main agent it always runs in its own checkout. Each worktree runs with its own `.agents/after-edit.json` when it has one.
+- `finish` takes every file that is uncommitted or came in a commit of the user, whatever wrote it: an edit tool, the shell or a subagent whose branch was merged. Commits count from the first hook call in the checkout, for 30 days. Files it left as they are now do not run again, and files of others' commits never run.
+- A failing `finish` command sends the agent back once with its output, and gets the same files again next time. A change to a committed file sends the agent back to commit it, and again when it undoes the change.
+- When two formatters disagree, put the one the `commit` stage checks last, as above. Otherwise the gate refuses what `finish` left.
 - Placeholders are those of the validation gate. `{changed:*.cs:;}` joins the files into one argument with `;`, for tools such as `jb` that take a list in one option.
 - Commands that only fix belong here, their checks in `commit`, such as `dotnet format style --verify-no-changes`.
 - A `finish` command must work on code that does not build yet, such as `jb cleanupcode --no-build`. Otherwise it fails whenever the agent leaves a compile error.
 
-The hooks run these commands without asking, so the `validation` guard asks the user before an agent changes the file. Claude Code, Codex and Devin run them, the last two through their targets. There `finish` runs only when the main agent stops.
+The hooks run these commands without asking, so the `validation` guard asks the user before an agent changes the file. Claude Code, Codex and Devin run them, the last two through their targets. Devin has no hook for subagents that stop, so there their files run when the main agent does.
 
 ## Global
 

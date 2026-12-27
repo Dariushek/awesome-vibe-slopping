@@ -1,4 +1,15 @@
 {
+  "PreToolUse": [
+    {
+      "matcher": "^exec$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "sh \"{hooks_dir}/after-edit\" record"
+        }
+      ]
+    }
+  ],
   "PostToolUse": [
     {
       "matcher": "^(write|edit|apply_patch|notebook_edit)$",
@@ -15,7 +26,8 @@
       "hooks": [
         {
           "type": "command",
-          "command": "sh \"{hooks_dir}/after-edit\" finish"
+          "command": "sh \"{hooks_dir}/after-edit\" finish",
+          "timeout": 900
         }
       ]
     }

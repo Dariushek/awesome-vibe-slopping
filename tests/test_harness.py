@@ -88,6 +88,16 @@ class ProjectCase(unittest.TestCase):
     def lock(self):
         return json.loads((self.project / harness.LOCK_FILE).read_text())
 
+    def edit_in_the_second_of_a_commit(self, path, text):
+        """Change a file to a text of the same size, in the second git wrote its index."""
+        second = (1_700_000_000, 1_700_000_000)
+        git(self.project, "config", "core.trustctime", "false")
+        os.utime(path, second)
+        git(self.project, "add", "-A")
+        os.utime(self.project / ".git/index", second)
+        path.write_text(text)
+        os.utime(path, second)
+
 
 class BlockTest(ProjectCase):
     def test_block_is_added_after_existing_text(self):
@@ -2333,6 +2343,8 @@ class AfterEditTest(ProjectCase):
     def setUp(self):
         super().setUp()
         git(self.project, "init")
+        git(self.project, "config", "user.name", "t")
+        git(self.project, "config", "user.email", "t@t")
         (self.project / ".agents").mkdir()
         (self.project / "src").mkdir()
         self.file = self.project / "src/a.cs"
@@ -2343,13 +2355,21 @@ class AfterEditTest(ProjectCase):
 
     def edit(self, path=None, tool="Edit", tool_input=None, env=None, **caller):
         tool_input = tool_input or {"file_path": str(path or self.file)}
-        call = {"tool_name": tool, "tool_input": tool_input, "cwd": str(self.project), **caller}
+        return self.hook([], {"tool_name": tool, "tool_input": tool_input, **caller}, env)
+
+    def hook(self, arguments, call, env=None):
         result = subprocess.run(
-            [sys.executable, str(AFTER_EDIT)], input=json.dumps(call), capture_output=True, text=True,
+            [sys.executable, str(AFTER_EDIT), *arguments], input=json.dumps({"cwd": str(self.project), **call}),
+            capture_output=True, text=True,
             env={**os.environ, "CLAUDE_PROJECT_DIR": "", "DEVIN_PROJECT_DIR": "", **(env or {})},
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
         return result.stdout
+
+    def shell(self, text, **caller):
+        """A shell command of an agent: the hook before it, then the command."""
+        self.assertEqual(self.hook(["record"], {"tool_name": "Bash", "tool_input": {"command": text}, **caller}), "")
+        subprocess.run(text, shell=True, cwd=self.project, check=True, capture_output=True)
 
     def test_matching_command_gets_the_edited_file_relative_to_the_root(self):
         self.configure("{python} -c \"import sys; open(sys.argv[1], 'a').write('!')\" {changed:*.cs}")
@@ -2387,19 +2407,27 @@ class AfterEditTest(ProjectCase):
         self.assertIn("unknown keys finsh", self.edit())
 
     def finish(self, env=None, **caller):
-        call = {"hook_event_name": "SubagentStop" if "agent_id" in caller else "Stop", "cwd": str(self.project), **caller}
-        result = subprocess.run(
-            [sys.executable, str(AFTER_EDIT), "finish"], input=json.dumps(call), capture_output=True, text=True,
-            env={**os.environ, "CLAUDE_PROJECT_DIR": "", "DEVIN_PROJECT_DIR": "", **(env or {})},
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return result.stdout
+        event = "SubagentStop" if "agent_id" in caller else "Stop"
+        return self.hook(["finish"], {"hook_event_name": event, **caller}, env)
 
     LOG = "{python} -c \"import sys; open('log.txt', 'a').write(' '.join(sys.argv[1:]) + chr(10))\" "
 
-    def log(self):
-        path = self.project / "log.txt"
+    FORMAT = (
+        "{python} -c \"import pathlib, sys; "
+        "[p.write_text(p.read_text().upper()) for p in map(pathlib.Path, sys.argv[1:])]\" {changed:*.cs}"
+    )
+    # Fails until the tool is there, which changes nothing git sees.
+    RESTORED = "{python} -c \"import os, sys; print('tool missing'); sys.exit(not os.path.exists('tool.txt'))\" {changed}"
+
+    def log(self, root=None):
+        path = (root or self.project) / "log.txt"
         return path.read_text().splitlines() if path.is_file() else []
+
+    def on_finish(self, *commands):
+        """Commands for `finish`, in a repository with everything committed long before the agent came."""
+        (self.project / ".agents/after-edit.json").write_text(json.dumps({"finish": commands}))
+        with mock.patch.dict(os.environ, {"GIT_COMMITTER_DATE": "2026-01-01T00:00:00"}):
+            self.worktree()
 
     def test_object_config_runs_edit_commands_after_edits_only(self):
         (self.project / ".agents/after-edit.json").write_text(json.dumps({
@@ -2457,7 +2485,7 @@ class AfterEditTest(ProjectCase):
         git(root or self.project, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c")
 
     def worktree(self):
-        (self.project / ".git/info/exclude").write_text("log.txt\n.worktrees/\n")
+        (self.project / ".git/info/exclude").write_text("log.txt\ntool.txt\n.worktrees/\n")
         self.commit()
         git(self.project, "worktree", "add", "-q", "-b", "task", ".worktrees/t1")
         return self.project / ".worktrees/t1"
@@ -2528,7 +2556,7 @@ class AfterEditTest(ProjectCase):
 
         self.finish(session_id="new")
 
-        logs = [path.name for path in (self.project / ".git/harness-after-edit").iterdir()]
+        logs = [path.name for path in (self.project / ".git/harness-after-edit").glob("*.txt")]
         self.assertEqual(logs, ["running-main.txt"])
 
     def test_finish_that_changes_a_committed_file_sends_the_agent_back_to_commit(self):
@@ -2541,15 +2569,268 @@ class AfterEditTest(ProjectCase):
         result = json.loads(self.finish())
 
         self.assertEqual(result["decision"], "block")
-        self.assertIn("commit them", result["reason"])
+        self.assertIn("Commit the result", result["reason"])
         self.assertIn("src/a.cs", result["reason"])
 
-    def test_claude_target_registers_finish_for_subagents(self):
-        run("sync", str(self.project), "after-edit", "--targets", "claude")
+    def test_finish_covers_files_the_shell_wrote_and_committed(self):
+        self.on_finish(self.LOG + "{changed:*.cs}")
 
-        hooks = json.loads((self.project / ".claude/settings.json").read_text())["hooks"]
+        self.shell("echo edited > src/a.cs && git commit -qam edited")
+        self.finish()
+        self.finish()
 
-        self.assertIn("finish", hooks["SubagentStop"][0]["hooks"][0]["command"])
+        self.assertEqual(self.log(), ["src/a.cs"])
+
+    def test_finish_covers_commits_no_hook_saw(self):
+        self.on_finish(self.LOG + "{changed:*.cs}")
+        self.shell("git status")
+        self.file.write_text("edited")
+        self.commit()
+
+        self.finish()
+
+        self.assertEqual(self.log(), ["src/a.cs"])
+
+    def test_subagent_that_commits_in_a_worktree_runs_there_when_it_stops(self):
+        self.on_finish(self.LOG + "{changed:*.cs}")
+        commands = (
+            "cd .worktrees/{0} && echo {0} > src/a.cs && git commit -qam edited",
+            "echo {0} > .worktrees/{0}/src/a.cs && git -C .worktrees/{0} commit -qam edited",
+        )
+        for name, command in zip(("one", "two"), commands):
+            with self.subTest(command):
+                git(self.project, "worktree", "add", "-q", "-b", name, f".worktrees/{name}")
+
+                self.shell(command.format(name), agent_id=name)
+                self.finish(agent_id=name)
+
+                self.assertEqual(self.log(self.project / ".worktrees" / name), ["src/a.cs"])
+
+    def test_subagent_that_only_reads_a_worktree_runs_nothing_there(self):
+        self.on_finish(self.LOG + "{changed:*.cs}")
+        tree = self.project / ".worktrees/t1"
+        (tree / "src/a.cs").write_text("edited")
+
+        self.shell("git -C .worktrees/t1 diff && git -C .worktrees/t1 log --grep commit", agent_id="reader")
+        self.finish(agent_id="reader")
+
+        self.assertEqual(self.log(tree), [])
+
+    def test_merge_runs_on_the_files_no_finish_has_seen(self):
+        self.on_finish(self.LOG + "{changed:*.cs}")
+        for name in ("seen", "missed"):
+            git(self.project, "worktree", "add", "-q", "-b", name, f".worktrees/{name}")
+            self.shell(f"cd .worktrees/{name} && echo x > src/{name}.cs && git add . && git commit -qm c", agent_id=name)
+
+        self.finish(agent_id="seen")
+        self.shell("git merge -q --no-edit seen missed")
+        self.finish()
+
+        self.assertEqual(self.log(), ["src/missed.cs"])
+
+    def test_merge_covers_a_subagent_that_never_finished(self):
+        self.on_finish(self.LOG + "{changed:*.cs}")
+        tree = self.project / ".worktrees/t1"
+        (tree / "src/a.cs").write_text("edited")
+        self.edit(tree / "src/a.cs", agent_id="killed")
+        for stamp in self.project.glob(".git/**/harness-after-edit.json"):
+            stamp.write_text(json.dumps({**json.loads(stamp.read_text()), "since": int(time.time()) - 100}))
+
+        with mock.patch.dict(os.environ, {"GIT_COMMITTER_DATE": f"@{int(time.time()) - 50} +0000"}):
+            self.commit(tree)
+
+        self.shell("git merge -q task && git worktree remove .worktrees/t1")
+        self.finish()
+
+        self.assertEqual(self.log(), ["src/a.cs"])
+
+    def test_finish_leaves_out_what_others_committed(self):
+        self.on_finish(self.LOG + "{changed:*.cs}")
+        self.finish()
+        others = tempfile.TemporaryDirectory()
+        self.addCleanup(others.cleanup)
+        git(others.name, "clone", "-q", str(self.project), ".")
+        git(others.name, "checkout", "-q", "-b", "theirs")
+        git(self.project, "remote", "add", "origin", others.name)
+
+        def they_commit(name):
+            (Path(others.name) / f"src/{name}.cs").write_text("theirs")
+            git(others.name, "add", "-A")
+            git(others.name, "-c", "user.name=o", "-c", "user.email=o@o", "commit", "-qm", name)
+
+        they_commit("pulled")
+        self.shell("git pull -q --ff-only origin theirs")
+        self.shell("git checkout -qb feature HEAD~1 && git commit -q --allow-empty -m c && git merge -q --no-edit -")
+        self.assertTrue((self.project / "src/pulled.cs").is_file())
+        self.finish()
+        self.assertEqual(self.log(), [])
+
+        they_commit("a")
+        self.shell("echo mine > src/a.cs && git commit -qam mine && git fetch -q origin && ! git merge origin/theirs")
+        self.shell("echo both > src/a.cs && git add -A && git commit -qm 'Take theirs too'")
+        they_commit("later")
+        self.shell("git fetch -q origin && git merge -q --no-edit origin/theirs")
+        they_commit("picked")
+        self.shell("git fetch -q origin && git cherry-pick origin/theirs")
+        self.finish()
+        self.assertEqual(self.log(), ["src/a.cs"], "only the file both changed")
+
+    def test_finish_waits_for_the_branch_a_commit_was_left_on(self):
+        self.on_finish(self.LOG + "{changed:*.cs}")
+        self.shell("git checkout -qb feature && echo edited > src/a.cs && git commit -qam edited && git checkout -q -")
+
+        self.finish()
+        self.assertEqual(self.log(), [], "the other branch has the old file")
+        self.shell("git checkout -q feature")
+        self.finish()
+
+        self.assertEqual(self.log(), ["src/a.cs"])
+
+    def test_finish_notices_a_change_in_the_second_of_a_commit(self):
+        self.on_finish(self.LOG + "{changed:*.cs}")
+
+        self.edit_in_the_second_of_a_commit(self.file, "y")
+        self.finish()
+
+        self.assertEqual(self.log(), ["src/a.cs"])
+
+    def test_finish_takes_only_files_changed_since_the_last_one(self):
+        self.on_finish(self.LOG + "{changed:*.cs}")
+        self.file.write_text("1")
+        (self.project / "src/b.cs").write_text("1")
+
+        self.finish()
+        (self.project / "src/b.cs").write_text("2")
+        self.finish()
+
+        self.assertEqual(self.log(), ["src/a.cs src/b.cs", "src/b.cs"])
+
+    def test_undone_fixes_are_made_again(self):
+        self.on_finish(self.FORMAT)
+        self.shell("echo edited > src/a.cs && git commit -qam edited")
+
+        sent_back = [bool(self.finish())]
+        for active in (True, True, False):
+            git(self.project, "checkout", "-q", ".")
+            sent_back.append(bool(self.finish(stop_hook_active=active)))
+            self.assertEqual(self.file.read_text(), "EDITED\n")
+
+        self.assertEqual(sent_back, [True, True, False, True], "twice a turn")
+
+    def test_fixes_undone_in_a_later_turn_are_made_again(self):
+        self.on_finish(self.FORMAT)
+        self.shell("echo edited > src/a.cs && git commit -qam edited")
+        self.finish()
+        self.shell("git commit -qam fixes")
+        self.assertEqual(self.finish(stop_hook_active=True), "")
+
+        self.shell("git reset -q --hard HEAD~1")
+
+        self.assertIn("src/a.cs", self.finish())
+        self.assertEqual(self.file.read_text(), "EDITED\n")
+
+    def test_committed_fixes_do_not_run_again(self):
+        self.on_finish(self.FORMAT, self.LOG + "{changed:*.cs}")
+        self.shell("echo edited > src/a.cs && git commit -qam edited")
+
+        self.assertIn("src/a.cs", self.finish())
+        self.shell("git commit -qam fixes")
+
+        self.assertEqual(self.finish(stop_hook_active=True), "")
+        self.assertEqual(self.log(), ["src/a.cs"])
+
+    def test_subagent_that_undoes_fixes_in_a_worktree_is_sent_back_again(self):
+        self.on_finish(self.FORMAT)
+        self.shell("cd .worktrees/t1 && echo edited > src/a.cs && git commit -qam edited", agent_id="sub1")
+        self.assertIn("src/a.cs", self.finish(agent_id="sub1"))
+
+        self.shell("git -C .worktrees/t1 checkout -q .", agent_id="sub1")
+
+        self.assertIn("src/a.cs", self.finish(agent_id="sub1", stop_hook_active=True))
+
+    def test_failed_finish_command_runs_again_once_the_agent_was_sent_back(self):
+        self.on_finish(self.RESTORED, self.LOG + "{changed:*.cs}")
+        self.file.write_text("edited")
+
+        self.assertIn("tool missing", self.finish())
+        (self.project / "tool.txt").touch()
+
+        self.assertEqual(self.finish(stop_hook_active=True), "")
+        self.assertEqual(self.log(), ["src/a.cs"] * 2)
+
+    def test_files_of_a_failed_finish_wait_for_the_next_change(self):
+        self.on_finish(self.RESTORED, self.LOG + "{changed:*.cs}")
+        self.shell("echo edited > src/a.cs && git commit -qam edited")
+        self.finish()
+        self.assertEqual(self.finish(stop_hook_active=True), "", "told once")
+        (self.project / "log.txt").unlink()
+
+        self.finish()
+        self.assertEqual(self.log(), [], "a new turn that changed nothing")
+        (self.project / "src/b.cs").write_text("y")
+        self.finish()
+
+        self.assertEqual(self.log(), ["src/a.cs src/b.cs"])
+
+    def test_edits_in_another_repository_run_its_own_commands(self):
+        self.on_finish(self.LOG + "own {changed:*.cs}")
+        for config, expected in ({"finish": [self.LOG + "theirs {changed:*.cs}"]}, ["theirs src/b.cs"]), (None, []):
+            with self.subTest(config):
+                other = tempfile.TemporaryDirectory()
+                self.addCleanup(other.cleanup)
+                root = Path(other.name).resolve()
+                git(root, "init")
+                (root / "src").mkdir()
+                (root / "src/b.cs").write_text("y")
+                if config:
+                    (root / ".agents").mkdir()
+                    (root / ".agents/after-edit.json").write_text(json.dumps(config))
+
+                here = {"CLAUDE_PROJECT_DIR": str(self.project)}
+                for folder in (root, self.project):
+                    (root / "src/b.cs").write_text(folder.name)
+                    (root / "log.txt").unlink(missing_ok=True)
+                    self.edit(root / "src/b.cs", env=here, cwd=str(folder))
+                    self.finish(env=here)
+
+                    self.assertEqual(self.log(root), expected)
+
+    def test_broken_config_of_a_worktree_is_reported_once(self):
+        self.on_finish(self.LOG + "{changed:*.cs}")
+        (self.project / ".worktrees/t1/.agents/after-edit.json").write_text("{")
+        self.shell("git -C .worktrees/t1 commit -qam broken", agent_id="sub1")
+
+        self.assertIn("invalid JSON", self.finish(agent_id="sub1"))
+        self.assertEqual(self.finish(agent_id="sub1"), "")
+
+    def test_state_of_an_earlier_version_counts_as_none(self):
+        self.on_finish(self.LOG + "{changed:*.cs}")
+        (self.project / ".git/harness-after-edit.json").write_text("7fdc0c141803e765ea66745a4b72e0d51269e078")
+        self.file.write_text("edited")
+
+        self.finish()
+        self.finish()
+
+        self.assertEqual(self.log(), ["src/a.cs"])
+
+    def test_every_target_records_commits_from_the_shell(self):
+        run("sync", str(self.project), "after-edit")
+
+        claude = json.loads((self.project / ".claude/settings.json").read_text())["hooks"]
+        codex = json.loads((self.project / ".codex/hooks.json").read_text())["hooks"]
+        devin = json.loads((self.project / ".devin/hooks.v1.json").read_text())
+
+        for hooks, tool in ((claude, "Bash"), (codex, "Bash"), (devin, "exec")):
+            matchers = [entry["matcher"] for entry in hooks["PreToolUse"] if "record" in entry["hooks"][0]["command"]]
+            self.assertEqual(len(matchers), 1)
+            self.assertRegex(tool, matchers[0])
+
+    def test_subagents_finish_where_the_agent_tells_when_they_stop(self):
+        run("sync", str(self.project), "after-edit", "--targets", "claude,codex")
+
+        for path in (".claude/settings.json", ".codex/hooks.json"):
+            hooks = json.loads((self.project / path).read_text())["hooks"]
+            self.assertIn("finish", hooks["SubagentStop"][0]["hooks"][0]["command"])
 
     def test_devin_patch_runs_the_command_on_every_file_it_names(self):
         (self.project / "src/b.cs").write_text("y")
@@ -2570,6 +2851,7 @@ class AfterEditTest(ProjectCase):
         for agent, hooks in (("devin", devin), ("codex", codex)):
             self.assertRegex("apply_patch", hooks["PostToolUse"][0]["matcher"])
             self.assertIn("finish", hooks["Stop"][0]["hooks"][0]["command"])
+            self.assertEqual(hooks["Stop"][0]["hooks"][0]["timeout"], 900)
             self.assertTrue((self.project / f".{agent}/hooks/after-edit.py").is_file())
 
 
