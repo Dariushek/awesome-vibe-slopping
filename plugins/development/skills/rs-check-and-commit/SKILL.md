@@ -15,8 +15,8 @@ If the project has `.agents/overrides/rs-check-and-commit.md`, read it first. Wh
    {
      "commit": [
        {"command": "<build>", "paths": ["!docs/*", "!*.md"]},
-       {"command": "<tests>", "paths": ["!docs/*", "!*.md"]},
        "<static analysis>",
+       {"command": "<tests>", "paths": ["!docs/*", "!*.md"]},
        "{python} .githooks/check-specs {changed:docs/specs/*}"
      ],
      "push": ["<slow tests>"],
