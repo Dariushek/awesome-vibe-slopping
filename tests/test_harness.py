@@ -784,6 +784,16 @@ class ValidateHookTest(ProjectCase):
         (self.project / "new.txt").write_text("x")
         self.assertIn("ran", self.validate(config).stdout)
 
+    def test_change_in_the_second_of_a_commit_is_noticed(self):
+        config = json.dumps({"commit": [self.command(0)]})
+        path = self.project / "a.txt"
+        path.write_text("x")
+        self.validate(config)
+
+        self.edit_in_the_second_of_a_commit(path, "y")
+
+        self.assertIn("ran", self.validate(config).stdout)
+
     def test_commit_leaving_out_changed_files_is_warned_about(self):
         (self.project / "staged.txt").write_text("x")
         (self.project / "left.txt").write_text("x")

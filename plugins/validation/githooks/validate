@@ -60,7 +60,7 @@ def tree_hash(root):
     with tempfile.TemporaryDirectory() as tmp:
         scratch = Path(tmp) / "index"
         if index and (root / index).is_file():
-            shutil.copy(root / index, scratch)
+            shutil.copy2(root / index, scratch)  # git needs its date to notice a change in the second of a commit
 
         env = {**os.environ, "GIT_INDEX_FILE": str(scratch)}
         if git(root, "add", "-A", env=env).returncode != 0:
