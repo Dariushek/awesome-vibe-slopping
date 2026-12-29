@@ -45,6 +45,7 @@ bin/harness                       sync and validation
 | `notes-recipes` | `rs-notes-recipe`: recipe link to a note with a dish photo. Needs `browser`, `notes-links` |
 | `notes-tech`    | `rs-notes-tech`: programming article to a note, reviewed against sources. Needs `notes-links`. Draft |
 | `notes-places`  | `rs-notes-place`: place link to an entry with a description, map link and website. Needs `browser` |
+| `lsavers`       | `rs-lsavers-scripts`: personal Linux scripts kept in the `life-savers` repo. Global. Needs `git` |
 
 ## Commands
 
@@ -76,6 +77,7 @@ Skills a user can call, as `/<name>` in Claude Code or by name in other agents.
 | `notes-recipes` | `/rs-notes-recipe` | Recipe link to a note with a dish photo |
 | `notes-tech` | `/rs-notes-tech` | Programming article to a note |
 | `notes-places` | `/rs-notes-place` | Place link to an entry in its category note |
+| `lsavers` | `/rs-lsavers-scripts` | Create or fix a personal script and keep it in the `life-savers` repo |
 
 Agents in `development` are dispatched by these skills, not called directly.
 

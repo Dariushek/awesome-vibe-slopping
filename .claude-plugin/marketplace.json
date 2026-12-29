@@ -111,6 +111,11 @@
       "name": "notes-places",
       "source": "./plugins/notes-places",
       "description": "Places to visit from links: name, short description, map link and website, added to the note of the category the user names."
+    },
+    {
+      "name": "lsavers",
+      "source": "./plugins/lsavers",
+      "description": "Life savers: personal scripts for everyday Linux tasks, kept in the life-savers repo. Meant for global use."
     }
   ]
 }

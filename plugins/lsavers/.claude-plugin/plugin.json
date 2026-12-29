@@ -1,0 +1,11 @@
+{
+  "name": "lsavers",
+  "version": "0.1.0",
+  "description": "Life savers: personal scripts for everyday Linux tasks, kept in the life-savers repo. Meant for global use.",
+  "author": {
+    "name": "Dariushek"
+  },
+  "dependencies": [
+    "git"
+  ]
+}
