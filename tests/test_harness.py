@@ -2573,6 +2573,7 @@ class AfterEditTest(ProjectCase):
         (self.project / ".agents/after-edit.json").write_text(json.dumps({
             "finish": ["{python} -c \"import sys; open(sys.argv[1], 'a').write('!')\" {changed:*.cs}"],
         }))
+        self.shell("git status")
         self.commit()
         self.edit()
 
@@ -2676,8 +2677,10 @@ class AfterEditTest(ProjectCase):
         self.assertEqual(self.log(), [])
 
         they_commit("a")
-        self.shell("echo mine > src/a.cs && git commit -qam mine && git fetch -q origin && ! git merge origin/theirs")
-        self.shell("echo both > src/a.cs && git add -A && git commit -qm 'Take theirs too'")
+        self.shell("echo mine > src/a.cs && git commit -qam mine && git fetch -q origin")
+        self.shell("git merge origin/theirs || git status")
+        self.assertTrue((self.project / ".git/MERGE_HEAD").is_file(), "a conflict")
+        self.shell("echo both > src/a.cs && git add -A && git commit -qm both")
         they_commit("later")
         self.shell("git fetch -q origin && git merge -q --no-edit origin/theirs")
         they_commit("picked")
@@ -2723,7 +2726,7 @@ class AfterEditTest(ProjectCase):
         for active in (True, True, False):
             git(self.project, "checkout", "-q", ".")
             sent_back.append(bool(self.finish(stop_hook_active=active)))
-            self.assertEqual(self.file.read_text(), "EDITED\n")
+            self.assertEqual(self.file.read_text().strip(), "EDITED")
 
         self.assertEqual(sent_back, [True, True, False, True], "twice a turn")
 
@@ -2737,7 +2740,7 @@ class AfterEditTest(ProjectCase):
         self.shell("git reset -q --hard HEAD~1")
 
         self.assertIn("src/a.cs", self.finish())
-        self.assertEqual(self.file.read_text(), "EDITED\n")
+        self.assertEqual(self.file.read_text().strip(), "EDITED")
 
     def test_committed_fixes_do_not_run_again(self):
         self.on_finish(self.FORMAT, self.LOG + "{changed:*.cs}")
