@@ -1,0 +1,8 @@
+{
+  "name": "scratch",
+  "version": "0.1.0",
+  "description": "Helper scripts and other working files of agents stay in the project, in .agents/scratch/. Meant for global use.",
+  "author": {
+    "name": "Dariushek"
+  }
+}

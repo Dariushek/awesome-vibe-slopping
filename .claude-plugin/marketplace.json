@@ -116,6 +116,11 @@
       "name": "lsavers",
       "source": "./plugins/lsavers",
       "description": "Life savers: personal scripts for everyday Linux tasks, kept in the life-savers repo. Meant for global use."
+    },
+    {
+      "name": "scratch",
+      "source": "./plugins/scratch",
+      "description": "Helper scripts and other working files of agents stay in the project, in .agents/scratch/. Meant for global use."
     }
   ]
 }

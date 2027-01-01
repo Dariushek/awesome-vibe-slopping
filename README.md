@@ -46,6 +46,7 @@ bin/harness                       sync and validation
 | `notes-tech`    | `rs-notes-tech`: programming article to a note, reviewed against sources. Needs `notes-links`. Draft |
 | `notes-places`  | `rs-notes-place`: place link to an entry with a description, map link and website. Needs `browser` |
 | `lsavers`       | `rs-lsavers-scripts`: personal Linux scripts kept in the `life-savers` repo. Global. Needs `git` |
+| `scratch`       | Helper scripts and working files of agents stay in the project, in `.agents/scratch/`. Global |
 
 ## Commands
 
